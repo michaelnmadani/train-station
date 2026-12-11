@@ -80,7 +80,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 import * as THREE from './vendor/three.webgpu.js';
 import {
   uniform, float, vec2, vec3, color, sin, mix, smoothstep, step, fract, abs, min, max, clamp,
-  positionWorld, normalWorld, uv, texture, mx_noise_float, vertexColor, cameraPosition, length,
+  positionWorld, positionLocal, normalWorld, uv, texture, mx_noise_float, vertexColor, cameraPosition, length,
 } from './vendor/three.tsl.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
@@ -93,8 +93,14 @@ const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const STYLE = 'realistic';
 
 const TRAINS = {
-  acela: { name: 'Amtrak Acela', country: 'United States', cruise: 44, note: 'Amtrak’s high-speed service between Boston, New York and Washington. This is the newer trainset, which entered service in 2025.',
+  acela: { name: 'Amtrak Acela', country: 'United States', cruise: 44, note: 'Amtrak\u2019s high-speed service between Boston, New York and Washington. This is the newer trainset, which entered service in 2025.',
     facts: [['Operator', 'Amtrak'], ['Top speed', '160 mph (257 km/h)'], ['Power', 'Electric, overhead line'], ['Route', 'Northeast Corridor']] },
+  regional: { name: 'Amtrak Northeast Regional', country: 'United States', cruise: 36, note: 'The everyday train of the Northeast Corridor: a Siemens ACS-64 electric locomotive pulling stainless-steel Amfleet coaches from the 1970s.',
+    facts: [['Operator', 'Amtrak'], ['Top speed', '125 mph (201 km/h)'], ['Power', 'Electric locomotive'], ['Route', 'Boston to Virginia']] },
+  indianpacific: { name: 'Indian Pacific', country: 'Australia', cruise: 26, note: 'A sleeper train across the whole continent, from the Pacific Ocean to the Indian Ocean. It crosses the Nullarbor Plain on the longest dead-straight track in the world, 478 km.',
+    facts: [['Operator', 'Journey Beyond'], ['Top speed', '115 km/h'], ['Power', 'Diesel locomotives'], ['Route', 'Sydney to Perth, 4,352 km']] },
+  ausfreight: { name: 'Australian container freight', country: 'Australia', cruise: 24, passOnly: true, note: 'Two NR class diesels with a container train, the kind that links Australia\u2019s east and west coasts. Real ones can be 1.8 km long; this one is shortened. It does not stop here.',
+    facts: [['Operator', 'Pacific National'], ['Top speed', '115 km/h'], ['Power', 'Diesel locomotives'], ['Load', 'Shipping containers']] },
 };
 
 let renderer;
@@ -247,13 +253,19 @@ const trainLight = (() => {
   const y = mix(side.mul(0.22), up, step(0, n.y)), z = mix(back, front, step(0, n.z));
   return side.mul(w.x).add(y.mul(w.y)).add(z.mul(w.z));
 })();
-const PAINT = { tr_white: '#eceef0', tr_silver: '#a9adb2', tr_blue: '#12305f', tr_red: '#b3161b', tr_window: '#07090b', tr_dark: '#1b1b1d', tr_roof: '#7d8085', tr_light: '#fff6d8', tr_door: '#c9ccd0' };
-const GLOSS = { tr_window: 0.05, tr_dark: 0.7, tr_roof: 0.55 };
+const PAINT = { tr_white: '#eceef0', tr_silver: '#a9adb2', tr_blue: '#12305f', tr_red: '#b3161b', tr_window: '#07090b', tr_dark: '#1b1b1d', tr_roof: '#7d8085', tr_light: '#fff6d8', tr_door: '#c9ccd0',
+  tr_yellow: '#e0a80f', tr_navy: '#10204f', tr_pnblue: '#134a9c',
+  tr_fluted: () => color('#b9bdc2').mul(sin(positionLocal.y.mul(Math.PI / 0.045)).mul(0.1).add(0.9)),             // ribbed stainless steel; the ribs belong to the car, so they use its own coordinates
+  ...Object.fromEntries(Object.entries({ red: '#9c2a1f', blue: '#1c4a8a', green: '#1f6a3a', orange: '#c8641a', grey: '#8a8d90', white: '#d9d9d4' })
+    .map(([k, c]) => ['tr_c_' + k, () => color(c).mul(sin(positionLocal.x.mul(Math.PI / 0.14)).mul(0.09).add(0.91))])),   // corrugated container walls
+};
+const GLOSS = { tr_window: 0.05, tr_dark: 0.7, tr_roof: 0.55, tr_fluted: 0.2, tr_silver: 0.25 };
 function trainMaterial(name) {
   const key = 'train|' + name;
   if (materials.has(key)) return materials.get(key);
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: GLOSS[name] ?? 0.28 });
-  const lit = color(PAINT[name] || '#888888').mul(trainLight).mul(vertexColor().r.mul(0.85).add(0.15));
+  const paint = PAINT[name] || (name.startsWith('tr_c_') ? PAINT.tr_c_grey : '#888888');
+  const lit = (typeof paint === 'function' ? paint() : color(paint)).mul(trainLight).mul(vertexColor().r.mul(0.85).add(0.15));
   m.colorNode = color('#000000');                           // all diffuse light comes from the bake; the live part is only the sky's reflection in the paint
   m.emissiveNode = name === 'tr_light' ? color('#fff2c4').mul(3.0) : lit;
   materials.set(key, m); return m;
@@ -317,10 +329,10 @@ function where(p, t) {                                      // -> { x: distance 
 async function sendTrain(key = $('train').value) {
   const free = [0, 1].filter((i) => !runs[i]);
   if (!free.length) return;
-  const track = free[Math.floor(Math.random() * free.length)];
+  const want = Number(query.get('track')), track = free.includes(want) && query.has('track') ? want : free[Math.floor(Math.random() * free.length)];
   runs[track] = { loading: true };
   await loadTrain(key);
-  const group = buildTrain(key), stops = mode === 'stop' || (mode === 'random' && Math.random() < 0.5);
+  const group = buildTrain(key), stops = !TRAINS[key].passOnly && (mode === 'stop' || (mode === 'random' && Math.random() < 0.5));
   const dir = track === 1 ? 1 : -1;                         // each track has its own direction of travel
   group.position.z = track === 1 ? TZ : -TZ; group.rotation.y = dir > 0 ? 0 : Math.PI;
   scene.add(group);
@@ -376,6 +388,7 @@ let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; tick(dt); });
 $('loading').hidden = true;
 if (query.get('mode')) mode = query.get('mode');
+if (TRAINS[query.get('train')]) { $('train').value = query.get('train'); showFacts(); }
 await sendTrain();                                          // greet the visitor with a first arrival
 
 window.__scene = { camera, controls, renderer, runs, tick, sendTrain, manual: () => renderer.setAnimationLoop(null), setMode: (m) => { mode = m; } };

@@ -57,6 +57,82 @@
     "mid",
     "tail"
    ]
+  },
+  "regional": {
+   "cars": {
+    "loco": "car_regional_loco",
+    "coach": "car_regional_coach"
+   },
+   "lengths": {
+    "loco": 20.3,
+    "coach": 25.9
+   },
+   "gap": 0.35,
+   "consist": [
+    "loco",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach"
+   ]
+  },
+  "indianpacific": {
+   "cars": {
+    "loco": "car_ip_loco",
+    "coach": "car_ip_coach"
+   },
+   "lengths": {
+    "loco": 22.0,
+    "coach": 23.4
+   },
+   "gap": 0.4,
+   "consist": [
+    "loco",
+    "loco",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach"
+   ]
+  },
+  "ausfreight": {
+   "cars": {
+    "loco": "car_freight_loco",
+    "a": "car_freight_a",
+    "b": "car_freight_b",
+    "c": "car_freight_c",
+    "d": "car_freight_d"
+   },
+   "lengths": {
+    "loco": 22.0,
+    "a": 20.0,
+    "b": 20.0,
+    "c": 20.0,
+    "d": 20.0
+   },
+   "gap": 0.5,
+   "consist": [
+    "loco",
+    "loco",
+    "a",
+    "b",
+    "c",
+    "a",
+    "d",
+    "b",
+    "c",
+    "a",
+    "b",
+    "d",
+    "c",
+    "a"
+   ]
   }
  }
 }

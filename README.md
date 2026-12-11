@@ -3,8 +3,8 @@
 An interactive railway station in the browser. Trains arrive, stop or run straight through. The scene's lighting is
 path-traced ahead of time in Blender and shown with three.js on WebGPU (WebGL 2 as a fallback).
 
-Status: phase 1 of the build. One style (realistic, draft-quality bake) and one train (Amtrak Acela) so far.
-Planned: nine trains from around the world, and three switchable styles (cartoon, wooden toy set, realistic).
+Status: phase 1 of the build. One style (realistic, draft-quality bake) and four trains so far (Amtrak Acela, Amtrak Northeast Regional, Indian Pacific, Australian container freight).
+Planned: twelve trains from around the world, and three switchable styles (cartoon, wooden toy set, realistic).
 
 ## Run it
 
