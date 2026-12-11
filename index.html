@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Train Station</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600&display=swap">
+<style>
+/* Layout: full-bleed 3D stage; one compact card top-left for choices; status and the main action bottom-left. */
+:root {
+  --sky: #0c1722;
+  --card: rgba(16, 24, 34, .78);
+  --card-edge: rgba(255, 255, 255, .16);
+  --ink: #eef3f7;
+  --ink-soft: #a9b8c6;
+  --accent: #ffb454;          /* low-sun amber */
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Figtree", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--sky); color: var(--ink); font: 14px/1.4 var(--font-body); overflow: hidden; }
+#stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: linear-gradient(#3c5f86, #c9b79c 62%, #4d5a3a 62.2%); }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+#scene:active { cursor: grabbing; }
+#panel {
+  position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); top: calc(14px + env(safe-area-inset-top, 0px));
+  width: min(300px, calc(100vw - 28px)); box-sizing: border-box; padding: 14px;
+  background: var(--card); border: 1px solid var(--card-edge); border-radius: 14px; backdrop-filter: blur(10px);
+  display: grid; gap: 10px;
+}
+h1 { margin: 0; font: 800 19px/1.15 var(--font-display); letter-spacing: -.01em; text-wrap: balance; }
+.row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
+.row > span { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-soft); }
+select, button { font: 600 13px/1 var(--font-body); color: var(--ink); background: rgba(255, 255, 255, .07); border: 1px solid var(--card-edge); border-radius: 9px; padding: 9px 10px; }
+select { width: 100%; }
+button { cursor: pointer; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.seg button { border-radius: 999px; padding: 8px 13px; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1b1408; }
+#facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 13.5px; }
+#facts dt { color: var(--ink-soft); } #facts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+#note { margin: 0; font-size: 13px; color: var(--ink-soft); text-wrap: pretty; }
+#backend { margin: 0; font-size: 12px; color: var(--ink-soft); }
+.dock { position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; justify-items: start; width: min(230px, calc(100vw - 28px)); }
+#status { padding: 8px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--card-edge); font: 800 15px/1.15 var(--font-display); backdrop-filter: blur(10px); }
+#btn-next { width: 100%; background: var(--accent); border-color: var(--accent); color: #1b1408; font: 800 15px/1 var(--font-display); letter-spacing: .02em; padding: 12px 14px; border-radius: 10px; }
+#btn-next:disabled { background: var(--card); border-color: var(--card-edge); color: var(--ink); cursor: default; }
+#loading, #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--sky); font-size: 16px; }
+#loading { background: rgba(8, 14, 20, .82); backdrop-filter: blur(6px); }
+#fail p { max-width: 46ch; margin: 0 auto; }
+@media (max-width: 520px) { #panel { padding: 11px; gap: 8px; } h1 { font-size: 17px; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="scene" tabindex="0" aria-label="3D view of a railway station. Drag to look around, scroll or pinch to zoom."></canvas>
+  <aside id="panel" aria-label="Train choices">
+    <h1>Train station</h1>
+    <label class="row"><span>Train</span><select id="train"></select></label>
+    <div class="seg" id="mode" role="group" aria-label="What the next train does">
+      <button type="button" data-mode="stop" aria-pressed="true">Stops</button>
+      <button type="button" data-mode="pass" aria-pressed="false">Passes through</button>
+      <button type="button" data-mode="random" aria-pressed="false">Random</button>
+    </div>
+    <dl id="facts"></dl>
+    <p id="note"></p>
+    <p id="backend"></p>
+  </aside>
+  <div class="dock">
+    <div id="status" role="status" aria-live="polite">Platform clear</div>
+    <button id="btn-next" type="button">Next train</button>
+  </div>
+  <div id="loading">Loading the station…</div>
+  <div id="fail" hidden><p>This page needs WebGPU or WebGL 2, and neither started in this browser. Try a current version of Chrome, Edge, Safari or Firefox.</p></div>
+</div>
+<script type="module">
+import * as THREE from './vendor/three.webgpu.js';
+import {
+  uniform, float, vec2, vec3, color, sin, mix, smoothstep, step, fract, abs, min, max, clamp,
+  positionWorld, normalWorld, uv, texture, mx_noise_float, vertexColor, cameraPosition, length,
+} from './vendor/three.tsl.js';
+import { OrbitControls } from './vendor/OrbitControls.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage'), canvas = $('scene');
+const query = new URLSearchParams(location.search);
+const V3 = THREE.Vector3;
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const STYLE = 'realistic';
+
+const TRAINS = {
+  acela: { name: 'Amtrak Acela', country: 'United States', cruise: 44, note: 'Amtrak’s high-speed service between Boston, New York and Washington. This is the newer trainset, which entered service in 2025.',
+    facts: [['Operator', 'Amtrak'], ['Top speed', '160 mph (257 km/h)'], ['Power', 'Electric, overhead line'], ['Route', 'Northeast Corridor']] },
+};
+
+let renderer;
+try {
+  renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: query.has('webgl') });
+  await renderer.init();
+} catch (err) {
+  console.error(err); $('fail').hidden = false; $('loading').hidden = true; $('panel').hidden = true; throw err;
+}
+const isWebGPU = renderer.backend && renderer.backend.isWebGPUBackend === true;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 9000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.07; controls.enablePan = false;
+controls.minDistance = 9; controls.maxDistance = 420; controls.maxPolarAngle = 1.54; controls.rotateSpeed = 0.6; controls.zoomSpeed = 0.8;
+controls.target.set(-4, 3.4, 0); camera.position.set(52, 11, 46);
+
+/* ---------------------------------------------------------------- assets */
+const base = `assets/${STYLE}/`;
+const texLoader = new THREE.TextureLoader(), gltfLoader = new GLTFLoader();
+const loadTex = (url, srgb = true) => texLoader.loadAsync(url).then((t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t; });
+const meta = await fetch(base + 'meta.json').then((r) => r.json());
+const RAIL = meta.rail, TZ = meta.trackZ;
+const lmNames = [...meta.lightmaps, ...meta.sunMaps.map((n) => n + '_sun')];
+const [skyTex, stationGltf, probeBuf, ...lms] = await Promise.all([
+  texLoader.loadAsync(base + 'sky.jpg').then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; }),
+  gltfLoader.loadAsync(base + 'station.glb'),
+  fetch(base + 'probes.bin').then((r) => r.arrayBuffer()),
+  ...lmNames.map((n) => loadTex(`${base}lm_${n}.jpg`, !n.endsWith('_sun'))),
+]);
+const lightmap = Object.fromEntries(lmNames.map((n, i) => [n, lms[i]]));
+skyTex.mapping = THREE.EquirectangularReflectionMapping;
+scene.background = skyTex; scene.environment = skyTex;
+scene.backgroundIntensity = scene.environmentIntensity = 1 / meta.skyScale;
+scene.fog = new THREE.FogExp2(0xb9ad9a, 0.0016);            // evening haze, which also hides where the tracks end
+
+const sunDir = new V3().fromArray(meta.sunDirection).normalize();
+{ // the sun only lights bare metal (rails, wires); everything else carries light baked in Blender
+  const c = meta.sunColor, mx = Math.max(...c), sun = new THREE.DirectionalLight(new THREE.Color(c[0] / mx, c[1] / mx, c[2] / mx), mx);
+  sun.position.copy(sunDir).multiplyScalar(400); scene.add(sun);
+  const disc = new THREE.Mesh(new THREE.SphereGeometry(55, 24, 12), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(60, 44, 26), fog: false }));
+  disc.position.copy(sunDir).multiplyScalar(8000); scene.add(disc);
+}
+
+/* ---------------------------------------------------------------- train shadows on the station
+   A train is close to a box, so its shadow is found exactly: from each point, does the path to the sun cross a train's box?
+   Where it does, the sun's share of the baked light (stored in a second map) is taken away and the sky's share is kept. */
+const uSun = uniform(sunDir.clone());
+const boxes = [0, 1].map(() => ({ min: uniform(new V3(0, -100, 0)), max: uniform(new V3(0, -99, 0)) }));
+const P = positionWorld;
+const shade = (() => {
+  let lit = float(1);
+  for (const b of boxes) {
+    const t0 = b.min.sub(P).div(uSun), t1 = b.max.sub(P).div(uSun), lo = min(t0, t1), hi = max(t0, t1);
+    const near = max(max(lo.x, lo.y), max(lo.z, 0)), far = min(min(hi.x, hi.y), hi.z);
+    lit = lit.mul(float(1).sub(smoothstep(0.0, 0.55, far.sub(near))));
+  }
+  return lit;                                               // 1 in the open, 0 in a train's shadow
+})();
+
+/* ---------------------------------------------------------------- surface colours (procedural, no image textures) */
+const nz = (s, o = 0) => mx_noise_float(P.mul(s).add(o)).mul(0.5).add(0.5);
+const flatUp = smoothstep(0.6, 0.9, normalWorld.y);
+const close = float(1).sub(smoothstep(18, 60, length(P.sub(cameraPosition))));   // fine patterns fade out with distance, before they can shimmer
+const tile = (sx, sz, w = 0.02) => { const gx = abs(fract(P.x.div(sx)).sub(0.5)).mul(sx), gz = abs(fract(P.z.div(sz)).sub(0.5)).mul(sz); return smoothstep(w, w * 2.5, min(gx, gz)); };
+const windows = (sx, sy, fx = 0.5, fy = 0.55) => step(abs(fract(P.x.add(P.z).div(sx)).sub(0.5)), fx / 2).mul(step(abs(fract(P.y.div(sy)).sub(0.45)), fy / 2)).mul(float(1).sub(flatUp));
+const ALBEDO = {
+  ground: () => {
+    const az = abs(P.z), inTrack = float(1).sub(smoothstep(5.0, 5.7, az));
+    let grass = mix(color('#5a6431'), color('#7d7a45'), smoothstep(0.35, 0.7, nz(0.02, 3)));
+    grass = mix(grass, color('#3f4a27'), smoothstep(0.45, 0.75, nz(0.11, 11)).mul(0.7)).mul(nz(4).mul(0.3).add(0.85));
+    const ballast = mix(color('#6f6a63'), color('#4c4640'), nz(9, 2)).mul(nz(0.7, 5).mul(0.25).add(0.85));
+    const off = abs(az.sub(TZ)), sleeper = step(off, 1.3).mul(step(fract(P.x.div(0.65)), 0.4));
+    const track = mix(ballast, color('#8f8a80').mul(nz(3, 8).mul(0.2).add(0.85)), mix(float(0.36), sleeper.mul(0.9), float(1).sub(smoothstep(40, 130, length(P.sub(cameraPosition))))));
+    const stain = float(1).sub(smoothstep(0.2, 1.0, off)).mul(0.35);                               // oil and brake dust between the rails
+    return mix(grass, mix(track, color('#3a332d'), stain), inTrack);
+  },
+  paving: () => {
+    const az = abs(P.z);
+    let c = color('#a39f95').mul(nz(0.5, 2).mul(0.16).add(nz(6).mul(0.1)).add(0.8)).mul(mix(float(1), tile(0.6, 0.6, 0.008).mul(0.14).add(0.86), close));
+    c = mix(c, color('#d6b02a'), step(abs(az.sub(4.85)), 0.2).mul(flatUp).mul(0.9));                // tactile warning strip
+    return mix(c, color('#e8e6df'), step(abs(az.sub(4.22)), 0.07).mul(flatUp).mul(0.85));           // white edge line
+  },
+  concrete: () => color('#9c9990').mul(nz(0.4, 2).mul(0.2).add(nz(5).mul(0.1)).add(0.78)),
+  asphalt: () => mix(color('#2c2c2f').mul(nz(4).mul(0.3).add(0.82)), color('#cfcbbd'), step(abs(P.z.sub(20.25)), 0.08).mul(step(fract(P.x.div(9)), 0.45)).mul(0.8)),
+  canopy_steel: () => color('#2f5560').mul(nz(2).mul(0.14).add(0.92)),
+  canopy_roof: () => color('#b9bbbd').mul(sin(P.x.mul(Math.PI / 0.4)).mul(0.05).add(0.95)),
+  brick: () => {
+    const row = P.y.div(0.075).floor(), bx = fract(P.x.add(P.z).div(0.22).add(row.mul(0.5))), mortar = step(0.06, bx).mul(step(0.12, fract(P.y.div(0.075))));
+    const c = mix(color('#8a4a36'), color('#6d3526'), nz(6, 4)).mul(nz(0.4, 9).mul(0.2).add(0.86));
+    const glassy = windows(3.4, 3.6, 0.42, 0.5).mul(step(1.9, P.y)).mul(step(P.y, 8.2));
+    return mix(mix(c, mix(color('#b3a798'), c, mortar), close), color('#11161b'), glassy);
+  },
+  stone: () => color('#b5aa94').mul(nz(0.6, 3).mul(0.18).add(0.86)),
+  slate: () => color('#3a3d44').mul(sin(P.x.mul(Math.PI / 0.3)).mul(0.06).add(0.94)).mul(nz(1.5).mul(0.15).add(0.9)),
+  town_a: () => mix(color('#a99d8a').mul(nz(0.3).mul(0.15).add(0.9)), color('#141a20'), windows(3.2, 3.3, 0.5, 0.5)),
+  town_b: () => mix(color('#84503f').mul(nz(0.3).mul(0.15).add(0.9)), color('#141a20'), windows(2.8, 3.3, 0.45, 0.5)),
+  town_c: () => mix(color('#8e9499').mul(nz(0.3).mul(0.12).add(0.92)), color('#101820'), windows(2.4, 3.3, 0.7, 0.6)),
+  town_roof: () => color('#3d3d41'),
+  steel: () => color('#8d9296').mul(nz(3).mul(0.14).add(0.92)), steel_dark: () => color('#2b2e33'),
+  wood: () => color('#7a4d2a').mul(nz(vec3(0.5, 8, 8)).mul(0.25).add(0.85)),
+  sign_blue: () => color('#123a7c'), white: () => color('#ecebe6'), lamp: () => color('#e6e4da'),
+  leaf: () => mix(color('#3c5a23'), color('#5d7030'), nz(0.5, 3)).mul(nz(3).mul(0.3).add(0.82)), trunk: () => color('#4a3a2c'),
+  glass_dark: () => color('#0c1116'), bridge_panel: () => color('#4f7078').mul(nz(2).mul(0.1).add(0.94)),
+};
+const materials = new Map();
+function stationMaterial(name, group) {
+  const key = name + '|' + group;
+  if (materials.has(key)) return materials.get(key);
+  let m;
+  if (name === 'rail_steel' || name === 'wire') {           // bare metal: lit live by the sun and the sky
+    m = new THREE.MeshStandardNodeMaterial({ metalness: name === 'wire' ? 0.6 : 1, roughness: name === 'wire' ? 0.6 : 0.32 });
+    m.colorNode = name === 'wire' ? color('#2a2522') : mix(color('#6b5a4c'), color('#c9c6c2'), smoothstep(0.5, 0.9, normalWorld.y));   // polished running surface, rusty sides
+  } else {
+    m = new THREE.MeshBasicNodeMaterial();
+    const albedo = (ALBEDO[name] || (() => color('#888888')))();
+    let light = lightmap[group] ? texture(lightmap[group], uv()).rgb : vertexColor().rgb;
+    if (lightmap[group + '_sun']) light = light.mul(float(1).sub(texture(lightmap[group + '_sun'], uv()).r.mul(float(1).sub(shade))));
+    else if (group === 'detail') light = light.mul(shade.mul(0.5).add(0.5));
+    m.colorNode = albedo.mul(light);
+  }
+  materials.set(key, m); return m;
+}
+stationGltf.scene.traverse((o) => {
+  if (!o.isMesh) return;
+  let group = o.name; for (let p = o; p && p !== stationGltf.scene; p = p.parent) group = p.name;
+  o.material = stationMaterial(o.material.name, group);
+});
+scene.add(stationGltf.scene);
+
+/* ---------------------------------------------------------------- light on the trains
+   Blender measured the light every 2 m along each track, for surfaces facing up, toward the viewer and away. A train looks that up
+   by its own position, so it darkens under the canopy and brightens in the open, and multiplies it by its own baked shading. */
+const PR = meta.probes;
+const probeTex = (() => {
+  const src = new Float32Array(probeBuf), n = PR.count, data = new Uint16Array(n * 6 * 4);
+  for (let i = 0; i < n * 6; i++) { for (let c = 0; c < 3; c++) data[i * 4 + c] = THREE.DataUtils.toHalfFloat(src[i * 3 + c]); data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1); }
+  const t = new THREE.DataTexture(data, n, 6, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
+})();
+const trainLight = (() => {
+  const u = clamp(P.x.sub(PR.x0).div(PR.x1 - PR.x0), 0, 1).mul((PR.count - 1) / PR.count).add(0.5 / PR.count);
+  const row = step(0, P.z).mul(3);                          // rows 0-2: far track, 3-5: near track
+  const at = (k) => texture(probeTex, vec2(u, row.add(k + 0.5).div(6))).rgb;
+  const up = at(0), front = at(1), back = at(2), n = normalWorld, w = n.mul(n), side = front.add(back).mul(0.5);
+  const y = mix(side.mul(0.22), up, step(0, n.y)), z = mix(back, front, step(0, n.z));
+  return side.mul(w.x).add(y.mul(w.y)).add(z.mul(w.z));
+})();
+const PAINT = { tr_white: '#eceef0', tr_silver: '#a9adb2', tr_blue: '#12305f', tr_red: '#b3161b', tr_window: '#07090b', tr_dark: '#1b1b1d', tr_roof: '#7d8085', tr_light: '#fff6d8', tr_door: '#c9ccd0' };
+const GLOSS = { tr_window: 0.05, tr_dark: 0.7, tr_roof: 0.55 };
+function trainMaterial(name) {
+  const key = 'train|' + name;
+  if (materials.has(key)) return materials.get(key);
+  const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: GLOSS[name] ?? 0.28 });
+  const lit = color(PAINT[name] || '#888888').mul(trainLight).mul(vertexColor().r.mul(0.85).add(0.15));
+  m.colorNode = color('#000000');                           // all diffuse light comes from the bake; the live part is only the sky's reflection in the paint
+  m.emissiveNode = name === 'tr_light' ? color('#fff2c4').mul(3.0) : lit;
+  materials.set(key, m); return m;
+}
+const carModels = {};                                       // train key -> { head, mid, ... } meshes ready to clone
+async function loadTrain(key) {
+  if (carModels[key]) return carModels[key];
+  const gltf = await gltfLoader.loadAsync(`${base}trains/${key}.glb`), spec = meta.trains[key], out = {};
+  for (const [part, objName] of Object.entries(spec.cars)) {
+    const node = gltf.scene.getObjectByName(objName);
+    node.traverse((o) => { if (o.isMesh) o.material = trainMaterial(o.material.name); });
+    node.position.set(0, 0, 0); out[part] = node;
+  }
+  return (carModels[key] = out);
+}
+function buildTrain(key) {
+  const spec = meta.trains[key], parts = carModels[key], g = new THREE.Group();
+  const lens = spec.consist.map((c) => spec.lengths[c === 'tail' ? 'head' : c]);
+  const total = lens.reduce((a, b) => a + b, 0) + spec.gap * (lens.length - 1);
+  let x = total / 2;
+  spec.consist.forEach((c, i) => {
+    const car = parts[c === 'tail' ? 'head' : c].clone(); x -= lens[i] / 2;
+    car.position.set(x, RAIL, 0); if (c === 'tail') car.rotation.y = Math.PI;
+    g.add(car); x -= lens[i] / 2 + spec.gap;
+  });
+  g.userData.length = total; return g;
+}
+
+/* ---------------------------------------------------------------- running trains
+   Each track carries at most one train. A run is a list of stretches of constant acceleration; position follows from time. */
+const FAR = 640;                                            // trains appear and vanish this far out, inside the haze
+const runs = [null, null];                                  // index 0: far track (z = -TZ), 1: near track
+let mode = 'stop';
+function plan(len, cruise, stops) {
+  const D = FAR + len / 2, segs = [];                       // the train's centre travels from -D to +D
+  if (!stops) { segs.push({ d: 2 * D, v0: cruise, a: 0 }); }
+  else {
+    const v = Math.min(cruise, 30), brake = 1.15, pull = 1.0, dBrake = v * v / (2 * brake);
+    segs.push({ d: D - dBrake, v0: v, a: 0 }, { d: dBrake, v0: v, a: -brake }, { dwell: 9 }, { d: D, v0: 0, a: pull, ramp: true });
+  }
+  let t = 0;
+  for (const s of segs) {
+    s.t0 = t;
+    s.T = s.dwell ?? (s.a === 0 ? s.d / s.v0 : s.a < 0 ? s.v0 / -s.a : Math.sqrt(2 * s.d / s.a));
+    t += s.T;
+  }
+  return { segs, T: t, D };
+}
+function where(p, t) {                                      // -> { x: distance travelled, v: speed, phase }
+  let x = 0;
+  for (const s of p.segs) {
+    if (t < s.t0 + s.T) {
+      const u = t - s.t0;
+      if (s.dwell) return { x, v: 0, phase: 'dwell' };
+      return { x: x + s.v0 * u + 0.5 * s.a * u * u, v: s.v0 + s.a * u, phase: s.a < 0 ? 'brake' : s.ramp ? 'depart' : 'run' };
+    }
+    x += s.dwell ? 0 : s.d;
+  }
+  return { x, v: 0, phase: 'gone' };
+}
+async function sendTrain(key = $('train').value) {
+  const free = [0, 1].filter((i) => !runs[i]);
+  if (!free.length) return;
+  const track = free[Math.floor(Math.random() * free.length)];
+  runs[track] = { loading: true };
+  await loadTrain(key);
+  const group = buildTrain(key), stops = mode === 'stop' || (mode === 'random' && Math.random() < 0.5);
+  const dir = track === 1 ? 1 : -1;                         // each track has its own direction of travel
+  group.position.z = track === 1 ? TZ : -TZ; group.rotation.y = dir > 0 ? 0 : Math.PI;
+  scene.add(group);
+  runs[track] = { key, group, dir, stops, t: 0, plan: plan(group.userData.length, TRAINS[key].cruise, stops) };
+  refreshButton();
+}
+function refreshButton() { $('btn-next').disabled = runs.every(Boolean); }
+function updateTrains(dt) {
+  const lines = [];
+  runs.forEach((r, i) => {
+    const b = boxes[i];
+    if (!r || r.loading) { b.min.value.set(0, -100, 0); b.max.value.set(0, -99, 0); return; }
+    r.t += dt;
+    const w = where(r.plan, r.t), x = r.dir * (w.x - r.plan.D), half = r.group.userData.length / 2, z = r.group.position.z;
+    r.group.position.x = x;
+    b.min.value.set(x - half + 1.5, RAIL + 0.3, z - 1.45); b.max.value.set(x + half - 1.5, RAIL + 4.0, z + 1.45);
+    const name = TRAINS[r.key].name, plat = i === 1 ? 'platform 1' : 'platform 2';
+    if (w.phase === 'gone') { scene.remove(r.group); runs[i] = null; refreshButton(); return; }
+    if (Math.abs(x) < FAR - 60) lines.push(w.phase === 'dwell' ? `${name} at ${plat}` : w.phase === 'depart' ? `${name} departing` : r.stops ? `${name} arriving, ${plat}` : `${name} passing, ${Math.round(w.v * 3.6)} km/h`);
+    else if (w.phase !== 'depart') lines.push(`${name} approaching`);
+  });
+  const text = lines.length ? lines.join(' · ') : 'Platform clear';
+  if ($('status').textContent !== text) $('status').textContent = text;
+}
+
+/* ---------------------------------------------------------------- interface */
+for (const [key, t] of Object.entries(TRAINS)) $('train').add(new Option(`${t.name} (${t.country})`, key));
+function showFacts() {
+  const t = TRAINS[$('train').value];
+  $('facts').replaceChildren(...t.facts.flatMap(([k, v]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; return [dt, dd]; }));
+  $('note').textContent = t.note;
+}
+$('train').addEventListener('change', showFacts); showFacts();
+$('mode').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  mode = b.dataset.mode; for (const o of $('mode').children) o.setAttribute('aria-pressed', String(o === b));
+});
+$('btn-next').addEventListener('click', () => sendTrain());
+$('backend').textContent = (isWebGPU ? 'Rendering with WebGPU' : 'Rendering with WebGL 2') + (meta.quality === 'draft' ? ' · draft bake' : '');
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+
+function tick(dt) {
+  updateTrains(dt);
+  controls.update();
+  renderer.render(scene, camera);
+}
+let last = performance.now();
+renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; tick(dt); });
+$('loading').hidden = true;
+if (query.get('mode')) mode = query.get('mode');
+await sendTrain();                                          // greet the visitor with a first arrival
+
+window.__scene = { camera, controls, renderer, runs, tick, sendTrain, manual: () => renderer.setAnimationLoop(null), setMode: (m) => { mode = m; } };
+</script>
+</body>
+</html>

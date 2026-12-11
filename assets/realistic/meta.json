@@ -1,0 +1,62 @@
+{
+ "style": "realistic",
+ "quality": "draft",
+ "sunDirection": [
+  0.6915085102142459,
+  0.3255681544571567,
+  0.6448421179673636
+ ],
+ "sunColor": [
+  2.176759719848633,
+  1.6664302349090576,
+  1.0215497016906738
+ ],
+ "skyScale": 1.7058535126179883,
+ "groundExtent": [
+  240.0,
+  160.0
+ ],
+ "lightmaps": [
+  "ground",
+  "platform",
+  "canopy",
+  "building",
+  "town"
+ ],
+ "sunMaps": [
+  "ground",
+  "platform"
+ ],
+ "rail": 0.57,
+ "trackZ": 2.4,
+ "platformY": 1.52,
+ "platformHalf": 130.0,
+ "probes": {
+  "x0": -400.0,
+  "x1": 400.0,
+  "count": 401
+ },
+ "trains": {
+  "acela": {
+   "cars": {
+    "head": "car_acela_head",
+    "mid": "car_acela_mid"
+   },
+   "lengths": {
+    "head": 21.6,
+    "mid": 20.2
+   },
+   "gap": 0.25,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ]
+  }
+ }
+}

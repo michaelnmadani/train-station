@@ -1,0 +1,465 @@
+"""Builds the train station and its trains in headless Blender, bakes the lighting with Cycles and exports everything for three.js.
+
+Run:  python tools/build.py              (draft quality)
+      Q=final python tools/build.py      (final quality; much slower)
+
+Authoring coordinates are three.js style: x runs along the tracks, y is up, z points toward the viewer's side of the station.
+They are converted to Blender's z-up on the way in. Heights of station parts are measured from the ground (y = 0);
+train parts are measured from the top of the rail.
+"""
+import bpy, math, os, json, time, random
+import numpy as np
+from mathutils import Vector
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STYLE = os.environ.get('STYLE', 'realistic')
+OUT = os.path.join(HERE, '..', 'assets', STYLE); os.makedirs(os.path.join(OUT, 'trains'), exist_ok=True)
+FINAL = os.environ.get('Q', 'draft') == 'final'
+random.seed(11); rng = np.random.default_rng(11)
+T0 = time.time()
+def log(*a): print(f'[{time.time() - T0:6.1f}s]', *a, flush=True)
+
+# ----------------------------------------------------------------------------- mesh building
+MATS = {}          # name -> (index, base colour used for bounce light, roughness, metallic)
+def mat(name, rgb, rough=0.8, metal=0.0):
+    MATS[name] = (len(MATS), rgb, rough, metal); return name
+
+class Group:
+    def __init__(self, name): self.name, self.v, self.f, self.fm, self.fs = name, [], [], [], []
+    def add(self, verts, faces, m, smooth=False):
+        o = len(self.v); self.v.extend(verts)
+        for f in faces: self.f.append(tuple(i + o for i in f)); self.fm.append(m); self.fs.append(smooth)
+GROUPS = {}
+def G(name):
+    if name not in GROUPS: GROUPS[name] = Group(name)
+    return GROUPS[name]
+
+def norm(v): v = np.asarray(v, float); return v / np.linalg.norm(v)
+def frame(d):
+    d = norm(d); ref = np.array([0, 1, 0.0]) if abs(d[1]) < 0.95 else np.array([1, 0, 0.0])
+    u = norm(np.cross(d, ref)); v = np.cross(d, u); return d, u, v
+def rotx(a): c, s = math.cos(a), math.sin(a); return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+def rotz(a): c, s = math.cos(a), math.sin(a); return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+def box(g, m, c, size, yaw=0.0, rot=None):
+    c = np.asarray(c, float); h = np.asarray(size, float) / 2
+    R = np.eye(3) if rot is None else np.asarray(rot, float)
+    if yaw: cy, sy = math.cos(yaw), math.sin(yaw); R = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ R
+    vs = [tuple(c + R @ (np.array([dx, dy, dz]) * h)) for dx in (-1, 1) for dy in (-1, 1) for dz in (-1, 1)]
+    G(g).add(vs, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], m)
+def slab(g, m, x0, x1, y0, y1, z0, z1): box(g, m, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)))
+def cyl(g, m, p0, p1, r0, r1=None, seg=24, cap0=True, cap1=True, smooth=True, phase=0.0):
+    r1 = r0 if r1 is None else r1
+    p0 = np.asarray(p0, float); p1 = np.asarray(p1, float); d, u, v = frame(p1 - p0)
+    ring = lambda p, r: [tuple(p + r * (math.cos(phase + 2 * math.pi * i / seg) * u + math.sin(phase + 2 * math.pi * i / seg) * v)) for i in range(seg)]
+    vs = ring(p0, r0) + ring(p1, r1)
+    G(g).add(vs, [(i, (i + 1) % seg, seg + (i + 1) % seg, seg + i) for i in range(seg)], m, smooth)
+    if cap0: G(g).add(ring(p0, r0), [tuple(range(seg - 1, -1, -1))], m)
+    if cap1: G(g).add(ring(p1, r1), [tuple(range(seg))], m)
+def beam(g, m, a, b, t): cyl(g, m, a, b, t * 0.7071, seg=4, smooth=False, phase=math.pi / 4)
+def blob(g, m, c, r, sy=0.8, seg=10, rings=6):
+    vs = []
+    for k in range(rings + 1):
+        rr_ = max(1e-3, r * math.sin(math.pi * k / rings)); y = c[1] - r * sy * math.cos(math.pi * k / rings)
+        for i in range(seg): a = 2 * math.pi * i / seg; vs.append((c[0] + rr_ * math.cos(a), y, c[2] - rr_ * math.sin(a)))
+    G(g).add(vs, [(k * seg + i, k * seg + (i + 1) % seg, (k + 1) * seg + (i + 1) % seg, (k + 1) * seg + i) for k in range(rings) for i in range(seg)], m, True)
+def rail(g, m, p0, p1, y, h=1.1, every=2.0, t=0.06):
+    """Handrail from p0 to p1 (x, z pairs) standing on height y: posts plus a top and a mid rail."""
+    a = np.array(p0, float); b = np.array(p1, float); L = np.linalg.norm(b - a); n = max(1, int(round(L / every)))
+    for i in range(n + 1):
+        q = a + (b - a) * i / n; beam(g, m, (q[0], y, q[1]), (q[0], y + h, q[1]), t)
+    for f in (1.0, 0.5): beam(g, m, (a[0], y + h * f, a[1]), (b[0], y + h * f, b[1]), t * 0.8)
+def sstep(a, b, x): t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+
+# ----------------------------------------------------------------------------- materials (base colours drive bounce light only; the viewer paints the detail)
+mat('ground', (0.22, 0.22, 0.13)); mat('paving', (0.52, 0.51, 0.48)); mat('concrete', (0.50, 0.49, 0.46)); mat('asphalt', (0.07, 0.07, 0.075))
+mat('canopy_steel', (0.16, 0.24, 0.27), 0.5); mat('canopy_roof', (0.60, 0.61, 0.62), 0.5); mat('brick', (0.42, 0.22, 0.16)); mat('stone', (0.62, 0.58, 0.50)); mat('slate', (0.17, 0.18, 0.21), 0.6)
+mat('town_a', (0.55, 0.50, 0.44)); mat('town_b', (0.40, 0.27, 0.22)); mat('town_c', (0.48, 0.50, 0.52)); mat('town_roof', (0.22, 0.22, 0.24))
+mat('steel', (0.45, 0.47, 0.49), 0.5); mat('steel_dark', (0.12, 0.13, 0.15), 0.5); mat('wood', (0.36, 0.22, 0.12), 0.6); mat('sign_blue', (0.05, 0.14, 0.34), 0.5); mat('white', (0.85, 0.85, 0.83), 0.5)
+mat('lamp', (0.85, 0.85, 0.8), 0.4); mat('rail_steel', (0.55, 0.52, 0.50), 0.35, 1.0); mat('wire', (0.10, 0.09, 0.08), 0.5); mat('leaf', (0.08, 0.14, 0.05)); mat('trunk', (0.20, 0.15, 0.10))
+mat('glass_dark', (0.03, 0.04, 0.05), 0.1); mat('bridge_panel', (0.30, 0.42, 0.46), 0.5)
+# train paint
+mat('tr_white', (0.84, 0.85, 0.86), 0.3); mat('tr_silver', (0.60, 0.62, 0.64), 0.35); mat('tr_blue', (0.03, 0.12, 0.32), 0.3); mat('tr_red', (0.62, 0.05, 0.06), 0.3)
+mat('tr_window', (0.02, 0.025, 0.03), 0.06); mat('tr_dark', (0.05, 0.05, 0.055), 0.6); mat('tr_roof', (0.36, 0.37, 0.39), 0.5); mat('tr_light', (0.9, 0.9, 0.85), 0.3); mat('tr_door', (0.70, 0.71, 0.73), 0.3)
+
+# ----------------------------------------------------------------------------- layout
+TZ = 2.4                         # track centre lines at z = +TZ (near) and -TZ (far)
+BALLAST = 0.34; RAIL = 0.57      # top of the ballast bed and top of the rail
+PLAT_Y = RAIL + 0.95             # platform surface (level boarding)
+PE, PB = 4.1, 11.1               # platform edge and back, measured from the centre line
+PL = 130.0                       # platforms run from x = -PL to +PL
+XT = 620.0                       # tracks run to +-XT
+EXT_X, EXT_Z = 240.0, 160.0      # the ground lightmap covers +-EXT_X by +-EXT_Z
+
+# --- ground: one grid, finer near the tracks; the ballast bed is a low hump in it
+gx = sorted(set([-1600, -1100, -800] + list(range(-640, 641, 20)) + [800, 1100, 1600]))
+gz_half = [0, 1.2, 3.2, 4.4, 5.0, 5.6, 8, 11.5, 14, 16, 23, 26, 32, 40, 52, 66, 80, 95, 110, 130, 160, 220, 320, 500, 800, 1300]
+gz = sorted(set([-z for z in gz_half] + gz_half))
+def ground_y(x, z): return BALLAST * (1 - sstep(4.4, 5.6, abs(z)))
+gv = [(x, ground_y(x, z), z) for z in gz for x in gx]; nx = len(gx)
+G('ground').add(gv, [(j * nx + i, (j + 1) * nx + i, (j + 1) * nx + i + 1, j * nx + i + 1) for j in range(len(gz) - 1) for i in range(nx - 1)], 'ground')
+
+# --- rails (bright steel: lit live in the viewer)
+for s in (-1, 1):
+    for r in (-0.7175, 0.7175): slab('rails', 'rail_steel', -XT, XT, BALLAST + 0.06, RAIL, s * TZ + r - 0.035, s * TZ + r + 0.035)
+
+# --- platforms
+for s in (-1, 1):
+    slab('platform', 'paving', -PL, PL, 0, PLAT_Y, s * PE, s * PB)
+    slab('platform', 'concrete', -PL, PL, PLAT_Y - 0.14, PLAT_Y + 0.001, s * (PE - 0.22), s * PE)          # overhanging edge coping
+    for e in (-1, 1): box('platform', 'paving', (e * (PL + 5.9), PLAT_Y / 2 - 0.02, s * (PE + PB) / 2), (12.2, 0.16, PB - PE), rot=rotz(-e * math.atan2(PLAT_Y, 12)))   # end ramps
+
+# --- canopies: full length on the far platform, shorter on the near one so the trains stay in view
+ROOF_Y = PLAT_Y + 4.5
+CANOPY = {-1: (-84, 84), 1: (-96, -24)}
+for s, (x0, x1) in CANOPY.items():
+    zc = s * 8.0; tilt = s * 0.07
+    n = int(round((x1 - x0) / 12))
+    for k in range(n + 1):
+        x = x0 + (x1 - x0) * k / n
+        slab('canopy', 'canopy_steel', x - 0.16, x + 0.16, PLAT_Y, ROOF_Y, zc - 0.16, zc + 0.16)
+        box('canopy', 'canopy_steel', (x, ROOF_Y + 0.05, s * 7.9), (0.22, 0.34, 7.3), rot=rotx(tilt))
+        for dz in (-1, 1): beam('canopy', 'canopy_steel', (x, ROOF_Y - 1.3, zc), (x, ROOF_Y - 0.08 - s * dz * 0.1, zc + dz * 1.9), 0.12)    # knee braces
+    for dz in (-3.0, 0.0, 3.0): box('canopy', 'canopy_steel', ((x0 + x1) / 2, ROOF_Y + 0.26 - s * dz * 0.07, s * 7.9 + dz), (x1 - x0 + 0.6, 0.16, 0.14))   # purlins
+    box('canopy', 'canopy_roof', ((x0 + x1) / 2, ROOF_Y + 0.40, s * 7.9), (x1 - x0 + 1.6, 0.10, 7.7), rot=rotx(tilt))
+    box('canopy', 'canopy_steel', ((x0 + x1) / 2, ROOF_Y + 0.40 + 3.85 * abs(tilt) * 1.0, s * 4.08), (x1 - x0 + 1.6, 0.42, 0.08))                           # fascia along the track edge
+
+# --- station building behind the far platform, with a clock tower
+BX, BZ = -14.0, -16.6
+slab('building', 'brick', BX - 34, BX + 34, 0, PLAT_Y + 7.2, BZ - 5.4, BZ + 5.4)
+slab('building', 'stone', BX - 34.3, BX + 34.3, 0, PLAT_Y + 0.9, BZ - 5.7, BZ + 5.7)                         # plinth
+slab('building', 'stone', BX - 34.3, BX + 34.3, PLAT_Y + 6.9, PLAT_Y + 7.35, BZ - 5.7, BZ + 5.7)             # cornice
+for sz in (-1, 1): box('building', 'slate', (BX, PLAT_Y + 8.75, BZ + sz * 2.95), (69.4, 0.3, 6.9), rot=rotx(sz * 0.46))
+for ex in (-1, 1): G('building').add([(BX + ex * 34, PLAT_Y + 7.3, BZ - 5.4), (BX + ex * 34, PLAT_Y + 7.3, BZ + 5.4), (BX + ex * 34, PLAT_Y + 10.2, BZ)], [(0, 1, 2) if ex > 0 else (0, 2, 1)], 'brick')
+slab('building', 'brick', BX - 3.2, BX + 3.2, 0, PLAT_Y + 16.5, BZ - 3.2, BZ + 3.2)                          # clock tower
+slab('building', 'stone', BX - 3.5, BX + 3.5, PLAT_Y + 16.5, PLAT_Y + 17.1, BZ - 3.5, BZ + 3.5)
+G('building').add([(BX - 3.5, PLAT_Y + 17.1, BZ - 3.5), (BX + 3.5, PLAT_Y + 17.1, BZ - 3.5), (BX + 3.5, PLAT_Y + 17.1, BZ + 3.5), (BX - 3.5, PLAT_Y + 17.1, BZ + 3.5), (BX, PLAT_Y + 21.5, BZ)],
+                  [(0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0)], 'slate')
+for a in range(4):                                                                                           # a clock face on each side of the tower
+    d = np.array([math.sin(a * math.pi / 2), 0, math.cos(a * math.pi / 2)]); c0 = np.array([BX, PLAT_Y + 13.6, BZ]) + d * 3.2
+    cyl('building', 'white', c0, c0 + d * 0.12, 1.75, seg=32); cyl('building', 'stone', c0 - d * 0.02, c0 + d * 0.06, 1.95, seg=32, cap0=False)
+slab('building', 'paving', BX - 34, BX + 34, 0, PLAT_Y, BZ + 5.4, -PB)                                        # paved link between building and platform
+
+# --- footbridge with stair flights and lift towers
+FX = 40.0; DECK = PLAT_Y + 6.4
+slab('building', 'concrete', FX - 1.9, FX + 1.9, DECK - 0.35, DECK, -13.6, 13.6)
+for sx in (-1, 1):
+    slab('building', 'bridge_panel', FX + sx * 1.9 - 0.06, FX + sx * 1.9 + 0.06, DECK, DECK + 1.25, -13.6, 13.6)
+    for z in np.linspace(-13.4, 13.4, 13): slab('building', 'canopy_steel', FX + sx * 1.9 - 0.07, FX + sx * 1.9 + 0.07, DECK + 1.25, DECK + 2.6, z - 0.07, z + 0.07)
+slab('building', 'canopy_roof', FX - 2.2, FX + 2.2, DECK + 2.6, DECK + 2.72, -13.9, 13.9)
+for s in (-1, 1):
+    slab('building', 'bridge_panel', FX - 1.9, FX + 1.9, PLAT_Y, DECK + 2.6, s * 11.3, s * 13.6)             # lift tower
+    slab('building', 'glass_dark', FX - 1.2, FX + 1.2, PLAT_Y + 0.2, PLAT_Y + 2.4, s * 11.26, s * 11.3)     # lift doors
+    run = 13.0; ang = math.atan2(DECK - PLAT_Y, run)
+    box('building', 'concrete', (FX - 1.9 - run / 2, (PLAT_Y + DECK) / 2 - 0.15, s * 9.9), (math.hypot(run, DECK - PLAT_Y), 0.3, 2.0), rot=rotz(ang))    # stair flight
+    for dz in (-1.0, 1.0): box('building', 'bridge_panel', (FX - 1.9 - run / 2, (PLAT_Y + DECK) / 2 + 0.55, s * 9.9 + dz), (math.hypot(run, DECK - PLAT_Y), 1.1, 0.06), rot=rotz(ang))
+
+# --- town behind the station and a road on the near side
+TOWN = []
+for k in range(30):
+    w, d, h = rng.uniform(12, 26), rng.uniform(10, 18), rng.uniform(7, 22)
+    x, z = rng.uniform(-235, 235), rng.uniform(-92, -44)
+    if abs(x - BX) < 52 and z > -36: continue
+    if any(abs(x - a) < (w + c) / 2 + 2 and abs(z - b) < (d + e) / 2 + 2 for a, b, c, e in TOWN): continue
+    TOWN.append((x, z, w, d)); m = ('town_a', 'town_b', 'town_c')[k % 3]
+    slab('town', m, x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2); slab('town', 'town_roof', x - w / 2 - 0.3, x + w / 2 + 0.3, h, h + 0.5, z - d / 2 - 0.3, z + d / 2 + 0.3)
+slab('town', 'asphalt', -640, 640, 0.0, 0.05, 17.0, 23.5)                                                     # road
+
+# --- overhead line: portals every 50 m, a contact wire and a sagging messenger wire over each track
+WIRE_Y = RAIL + 5.3
+PORTALS = list(range(-575, 576, 50))
+for x in PORTALS:
+    zp = 12.3 if abs(x) < PL + 3 else 6.3
+    for s in (-1, 1): slab('detail', 'steel', x - 0.14, x + 0.14, 0, WIRE_Y + 2.3, s * zp - 0.14, s * zp + 0.14)
+    slab('detail', 'steel', x - 0.11, x + 0.11, WIRE_Y + 1.75, WIRE_Y + 2.05, -zp, zp)
+    for s in (-1, 1): slab('detail', 'steel', x - 0.05, x + 0.05, WIRE_Y + 1.3, WIRE_Y + 1.75, s * TZ - 0.05, s * TZ + 0.05)
+for s in (-1, 1):
+    slab('wires', 'wire', -XT, XT, WIRE_Y, WIRE_Y + 0.035, s * TZ - 0.018, s * TZ + 0.018)
+    for a, b in zip(PORTALS[:-1], PORTALS[1:]):
+        pts = [(a + (b - a) * i / 6, WIRE_Y + 0.45 + 0.85 * (2 * i / 6 - 1) ** 2, s * TZ) for i in range(7)]
+        for p, q in zip(pts[:-1], pts[1:]): beam('wires', 'wire', p, q, 0.035)
+        for p in pts[1:-1]: beam('wires', 'wire', p, (p[0], WIRE_Y + 0.03, p[2]), 0.02)                       # droppers
+
+# --- platform furniture (vertex-baked): lamps, benches, signs, fences, signals
+def lamp(x, z, s):
+    slab('detail', 'steel_dark', x - 0.07, x + 0.07, PLAT_Y, PLAT_Y + 4.6, z - 0.07, z + 0.07)
+    box('detail', 'steel_dark', (x, PLAT_Y + 4.6, z - s * 0.6), (0.08, 0.08, 1.3)); box('detail', 'lamp', (x, PLAT_Y + 4.52, z - s * 1.1), (0.9, 0.1, 0.3))
+def bench(x, z, s):
+    box('detail', 'wood', (x, PLAT_Y + 0.46, z), (1.9, 0.07, 0.5)); box('detail', 'wood', (x, PLAT_Y + 0.82, z + s * 0.26), (1.9, 0.5, 0.06), rot=rotx(-s * 0.18))
+    for dx in (-0.8, 0.8): box('detail', 'steel_dark', (x + dx, PLAT_Y + 0.22, z), (0.06, 0.44, 0.46))
+def name_board(x, z):
+    for dx in (-1.3, 1.3): slab('detail', 'steel_dark', x + dx - 0.04, x + dx + 0.04, PLAT_Y, PLAT_Y + 2.5, z - 0.04, z + 0.04)
+    slab('detail', 'sign_blue', x - 1.6, x + 1.6, PLAT_Y + 1.8, PLAT_Y + 2.6, z - 0.05, z + 0.05)
+for s, (c0, c1) in CANOPY.items():
+    for x in np.arange(-PL + 9, PL - 8, 18.0):
+        if not (c0 - 4 < x < c1 + 4) and abs(x - FX) > 16: lamp(x, s * 9.6, s)
+    for x in np.arange(c0 + 9, c1 - 4, 24.0): bench(x, s * 9.4, s)
+    for x in (-110, -45, 75, 112): name_board(x, s * 10.6)
+    for a, b in ((-PL, BX - 34.5), (BX + 34.5, PL)) if s < 0 else ((-PL, PL),): rail('detail', 'steel_dark', (a, s * (PB - 0.1)), (b, s * (PB - 0.1)), PLAT_Y, every=2.5)
+slab('detail', 'steel_dark', -1.5, 1.5, ROOF_Y - 1.25, ROOF_Y - 0.25, -6.75, -6.5)                             # departure board under the far canopy
+for dx in (-1.2, 1.2): slab('detail', 'steel_dark', dx - 0.03, dx + 0.03, ROOF_Y - 0.25, ROOF_Y + 0.1, -6.65, -6.59)
+for e in (-1, 1):                                                                                              # a signal at each end, beside each track
+    for s in (-1, 1):
+        x, z = e * (PL + 22), s * 4.75
+        slab('detail', 'steel', x - 0.08, x + 0.08, 0.2, 5.2, z - 0.08, z + 0.08); slab('detail', 'steel_dark', x - 0.14, x + 0.14, 4.2, 5.5, z - 0.3, z + 0.3)
+
+# --- trees (vertex-baked)
+TREES = []
+def tree(x, z, h):
+    cyl('trees', 'trunk', (x, 0, z), (x, h * 0.55, z), 0.22 * h / 9, 0.14 * h / 9, seg=6, cap0=False)
+    for _ in range(3): blob('trees', 'leaf', (x + rng.uniform(-1, 1) * h * 0.12, h * rng.uniform(0.62, 0.8), z + rng.uniform(-1, 1) * h * 0.12), h * rng.uniform(0.24, 0.33), sy=rng.uniform(0.75, 1.0))
+for _ in range(400):
+    if len(TREES) >= 90: break
+    x = rng.uniform(-520, 520); z = rng.choice([rng.uniform(27, 110), rng.uniform(-135, -14)])
+    if -PB - 12 < z < 26: continue
+    if z < 0 and (abs(x) < PL + 6 and z > -30 or any(abs(x - a) < c / 2 + 4 and abs(z - b) < e / 2 + 4 for a, b, c, e in TOWN)): continue
+    if any(math.hypot(x - a, z - b) < 7 for a, b in TREES): continue
+    TREES.append((x, z)); tree(x, z, rng.uniform(7, 13))
+
+# ----------------------------------------------------------------------------- trains: bodies are lofted from cross-sections; y is measured from the rail top
+ROWS = ['skirt', 'lower', 'stripe', 'window', 'upper', 'shoulder', 'crown']                       # bands of the body side, bottom to top
+SECTION = [(0.42, 1.30), (1.08, 1.45), (1.58, 1.47), (1.76, 1.47), (2.74, 1.44), (3.32, 1.36), (3.82, 1.02), (4.03, 0.52)]   # (height, half width) at each band edge
+def loft(g, xs, section_at, paint):
+    """Skin a body through cross-sections at xs. section_at(x) gives the +z side's (y, half) points; paint(row, x) names the material."""
+    K = len(SECTION); rings = []
+    for x in xs:
+        pts = section_at(x); rings.append([(x, y, h) for y, h in pts] + [(x, y, -h) for y, h in reversed(pts)])
+    o = len(G(g).v); n = 2 * K; G(g).add([p for r in rings for p in r], [], 'tr_dark')
+    grp = G(g)
+    for i in range(len(xs) - 1):
+        xm = (xs[i] + xs[i + 1]) / 2
+        for j in range(n):
+            j2 = (j + 1) % n
+            row = ROWS[j] if j < K - 1 else 'roof' if j == K - 1 else ROWS[n - 2 - j] if j < n - 1 else 'floor'
+            grp.f.append((o + i * n + j, o + (i + 1) * n + j, o + (i + 1) * n + j2, o + i * n + j2)); grp.fm.append(paint(row, xm)); grp.fs.append(row not in ('floor', 'skirt'))
+    for i, flip in ((0, False), (len(xs) - 1, True)):                                              # end caps
+        idx = [o + i * n + j for j in range(n)]; grp.f.append(tuple(idx if flip else idx[::-1])); grp.fm.append('tr_dark'); grp.fs.append(False)
+def bogie(g, x, wheel_r=0.46):
+    box(g, 'tr_dark', (x, 0.62, 0), (3.1, 0.5, 2.3))
+    for dx in (-1.0, 1.0):
+        for s in (-1, 1): cyl(g, 'tr_dark', (x + dx, wheel_r, s * 0.66), (x + dx, wheel_r, s * 0.79), wheel_r, seg=18, smooth=True)
+        cyl(g, 'tr_dark', (x + dx, wheel_r, -0.66), (x + dx, wheel_r, 0.66), 0.09, seg=8)
+def pantograph(g, x):
+    box(g, 'tr_dark', (x, 4.12, 0), (2.2, 0.12, 1.2))
+    beam(g, 'tr_dark', (x - 0.9, 4.15, 0), (x + 0.25, 4.75, 0), 0.07); beam(g, 'tr_dark', (x + 0.25, 4.75, 0), (x - 0.5, WIRE_Y - RAIL - 0.04, 0), 0.06)
+    box(g, 'tr_dark', (x - 0.5, WIRE_Y - RAIL - 0.03, 0), (0.18, 0.05, 1.5))
+
+TRAINS = {}
+def car(name, length, nose=0.0, tip=1.5, power=1.6, cab=(0.30, 0.58), paint=None, doors=(), panto=None, under=True):
+    """One car, centred on x = 0, front toward +x. nose: length of the tapered front; tip: height of its point; cab: where along the nose the windscreen sits."""
+    g = 'car_' + name; half = length / 2; body0 = -half + 0.25; x_nose = half - nose
+    def s_of(x): return 0.0 if nose == 0 or x <= x_nose else (x - x_nose) / nose
+    def section_at(x):
+        s = s_of(x); t = s ** power; out = []
+        for y, h in SECTION:
+            yy = y if y <= tip else tip + (y - tip) * (1 - 0.88 * t)                                 # the roof comes down toward the tip
+            out.append((yy - 0.25 * t * max(0, 1 - y), max(0.02, h * (1 - t ** 1.15) ** 0.62)))
+        return out
+    xs = set(np.round(np.arange(body0, x_nose + 1e-6, 2.0), 3)) | {round(x_nose, 3)}
+    for d0, d1 in doors: xs |= {d0, d1}
+    if nose: xs |= set(np.round(x_nose + nose * np.linspace(0, 0.985, 15), 3))
+    xs = sorted(x for x in xs if body0 <= x <= half)
+    def paint_at(row, x):
+        s = s_of(x)
+        if s > 0 and cab[0] < s < cab[1] and row in ('upper', 'shoulder', 'crown', 'roof'): return 'tr_window'
+        if any(d0 < x < d1 for d0, d1 in doors) and row in ('lower', 'stripe', 'window', 'upper'): return 'tr_window' if row == 'window' else 'tr_door'
+        return paint(row, x, s)
+    loft(g, xs, section_at, paint_at)
+    box(g, 'tr_dark', (-half + 0.13, 2.2, 0), (0.26, 3.1, 2.3))                                     # gangway bellows at the back
+    if not nose: box(g, 'tr_dark', (half - 0.13, 2.2, 0), (0.26, 3.1, 2.3))
+    for bx in ((-half + 3.3), (x_nose - 2.6 if nose else half - 3.3)): bogie(g, bx)
+    if under: box(g, 'tr_dark', (((-half + 3.3) + (x_nose - 2.6 if nose else half - 3.3)) / 2, 0.66, 0), (length - (nose + 11.5 if nose else 12.5), 0.62, 2.5))
+    if panto is not None: pantograph(g, panto)
+    if nose:
+        for s in (-1, 1): box(g, 'tr_light', (half - nose * 0.16, 1.22, s * 0.62), (0.5, 0.14, 0.34))  # headlights
+    return g
+
+def acela(row, x, s):                                                                              # Amtrak's new Acela: white, a blue nose and roof line, a red stripe
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row == 'roof' or row == 'crown': return 'tr_roof'
+    if row == 'window': return 'tr_window' if s == 0 else 'tr_blue'
+    if row == 'stripe': return 'tr_red'
+    if s > 0.05: return 'tr_blue' if row in ('upper', 'shoulder') or s > 0.55 else 'tr_white'
+    return 'tr_white'
+TRAINS['acela'] = dict(
+    cars=dict(head=car('acela_head', 21.6, nose=8.2, tip=1.5, power=1.7, cab=(0.30, 0.56), paint=acela, panto=-6.0),
+              mid=car('acela_mid', 20.2, paint=acela, doors=((-9.3, -8.2), (8.2, 9.3)))),
+    lengths=dict(head=21.6, mid=20.2), gap=0.25, consist=['head', 'mid', 'mid', 'mid', 'mid', 'mid', 'mid', 'tail'])
+CAR_GROUPS = [g for t in TRAINS.values() for g in t['cars'].values()]
+
+# ----------------------------------------------------------------------------- into Blender
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+bmats = {}
+for name, (idx, rgb, rough, metal) in MATS.items():
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*rgb, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
+    bmats[name] = m
+OBJ = {}
+for g in GROUPS.values():
+    me = bpy.data.meshes.new(g.name)
+    me.from_pydata([(x, -z, y) for x, y, z in g.v], [], g.f); me.update()
+    used = sorted(set(g.fm), key=lambda n: MATS[n][0]); slot = {n: i for i, n in enumerate(used)}
+    for n in used: me.materials.append(bmats[n])
+    me.polygons.foreach_set('material_index', [slot[n] for n in g.fm]); me.polygons.foreach_set('use_smooth', g.fs)
+    ob = bpy.data.objects.new(g.name, me); sc.collection.objects.link(ob); OBJ[g.name] = ob
+    me.set_sharp_from_angle(angle=math.radians(38))
+    log('mesh', g.name, len(g.v), 'verts', len(g.f), 'faces')
+def activate(ob):
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
+for name in [n for n in OBJ if n != 'ground']:                                                   # closed shells: make every normal point outward
+    activate(OBJ[name]); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
+if OBJ['ground'].data.polygons[0].normal.z < 0: OBJ['ground'].data.flip_normals()
+CARS = [OBJ[g] for g in CAR_GROUPS]
+for i, ob in enumerate(CARS): ob.location = (i * 40.0, -3000.0, 200.0)                            # parked far away and high up, where nothing shades them
+OBJ['wires'].hide_render = True                                                                   # too thin to bake; lit live
+
+# --- light probes: for every 2 m of each track, three small white cards (facing up, toward +z and toward -z) where a train's roof and sides would be
+PX = np.arange(-400.0, 400.1, 2.0); pv = []; pf = []
+def card(c, u, v):
+    o = len(pv); c = np.array(c, float)
+    for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)): p = c + a * np.array(u) + b * np.array(v); pv.append((p[0], -p[2], p[1]))
+    pf.append((o, o + 1, o + 2, o + 3))
+for s in (-1, 1):                                                                                 # row order: track -z then +z; within a track: up, +z, -z
+    for x in PX: card((x, RAIL + 4.25, s * TZ), (0.8, 0, 0), (0, 0, -1.2))
+    for x in PX: card((x, RAIL + 2.4, s * TZ + 1.5), (0.8, 0, 0), (0, 1.3, 0))
+    for x in PX: card((x, RAIL + 2.4, s * TZ - 1.5), (-0.8, 0, 0), (0, 1.3, 0))
+pme = bpy.data.meshes.new('probe'); pme.from_pydata(pv, [], pf); pme.update()
+pm = bpy.data.materials.new('probe_white'); pm.use_nodes = True; pm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (1, 1, 1, 1); pme.materials.append(pm)
+probe = bpy.data.objects.new('probe', pme); sc.collection.objects.link(probe); probe.hide_render = True
+want = [(0, 0, 1)] * len(PX) + [(0, -1, 0)] * len(PX) + [(0, 1, 0)] * len(PX)                    # Blender-space normals for up, +z, -z
+for poly, w in zip(pme.polygons, want * 2):
+    if poly.normal.dot(Vector(w)) < 0: poly.flip()
+pme.update()
+
+# ----------------------------------------------------------------------------- light: physically based sky plus a sun lamp matched to it
+SUN_EL, SUN_AZ = math.radians(float(os.environ.get('SUN_EL', 19))), math.radians(float(os.environ.get('SUN_AZ', 47)))   # azimuth measured from +z (viewer's side) toward +x
+sun_dir = np.array([math.sin(SUN_AZ) * math.cos(SUN_EL), math.sin(SUN_EL), math.cos(SUN_AZ) * math.cos(SUN_EL)])  # three.js coords, pointing at the sun
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.threads_mode = 'AUTO'
+sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 2; sc.cycles.caustics_reflective = False; sc.cycles.caustics_refractive = False
+sc.cycles.sample_clamp_indirect = 4.0; sc.cycles.use_adaptive_sampling = False
+world = bpy.data.worlds.new('World'); sc.world = world; world.use_nodes = True
+nt = world.node_tree; nt.nodes.clear()
+sky = nt.nodes.new('ShaderNodeTexSky'); sky.sky_type = 'MULTIPLE_SCATTERING'; sky.sun_elevation = SUN_EL; sky.sun_disc = True
+bsun = np.array([sun_dir[0], -sun_dir[2], sun_dir[1]])                                           # Blender coords
+sky.sun_rotation = math.atan2(bsun[0], bsun[1])                                                  # sky rotation is measured from +Y toward +X
+sky.aerosol_density = 1.6; sky.ozone_density = 1.0; sky.air_density = 1.0; sky.altitude = 5
+bg = nt.nodes.new('ShaderNodeBackground'); outw = nt.nodes.new('ShaderNodeOutputWorld')
+nt.links.new(sky.outputs[0], bg.inputs[0]); nt.links.new(bg.outputs[0], outw.inputs[0])
+sun_ob = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN')); sc.collection.objects.link(sun_ob)
+sun_ob.rotation_euler = Vector(bsun).to_track_quat('Z', 'Y').to_euler(); sun_ob.data.angle = math.radians(0.9)
+
+def bake_image(ob, img, passes, samples):
+    sc.cycles.samples = samples; sc.render.bake.target = 'IMAGE_TEXTURES'; sc.render.bake.margin = 12 if img.size[0] >= 2048 else 6
+    for m in ob.data.materials:
+        node = m.node_tree.nodes.get('BakeTarget') or m.node_tree.nodes.new('ShaderNodeTexImage'); node.name = 'BakeTarget'; node.image = img; m.node_tree.nodes.active = node
+    activate(ob); bpy.ops.object.bake(type='DIFFUSE', pass_filter=passes, use_clear=True)
+    a = np.array(img.pixels[:], dtype=np.float32).reshape(img.size[1], img.size[0], 4)[::-1, :, :3]
+    return a.copy()
+
+# --- calibrate: find the sun lamp that equals the sky's sun disc, then an exposure that keeps baked values below 1
+u_, v_ = frame(sun_dir)[1:]
+cal = bpy.data.objects.new('cal', bpy.data.meshes.new('cal'))
+cal.data.from_pydata([(x, -z, y) for x, y, z in [tuple(np.array([0, 400, 0]) + (a * u_ + b * v_) * 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]], [], [(0, 1, 2, 3)]); cal.data.update()
+if cal.data.polygons[0].normal.dot(Vector(bsun)) < 0: cal.data.flip_normals()
+cal.data.materials.append(pm); cal.data.uv_layers.new(name='UVMap'); sc.collection.objects.link(cal)
+for i, uvv in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))): cal.data.uv_layers[0].data[i].uv = uvv
+cimg = bpy.data.images.new('cal', 16, 16, float_buffer=True)
+SCENERY = list(OBJ.values()) + [probe]
+KEEP = {o.name: o.hide_render for o in SCENERY}
+for o in SCENERY: o.hide_render = True
+sun_ob.hide_render = True; sun_ob.data.energy = 0; bg.inputs[1].default_value = 1.0
+v_disc = bake_image(cal, cimg, {'DIRECT', 'INDIRECT'}, 512).mean((0, 1))
+sky.sun_disc = False
+v_sky = bake_image(cal, cimg, {'DIRECT', 'INDIRECT'}, 512).mean((0, 1))
+bg.inputs[1].default_value = 0.0; sun_ob.hide_render = False; sun_ob.data.energy = 1.0; sun_ob.data.color = (1, 1, 1)
+v_lamp = bake_image(cal, cimg, {'DIRECT'}, 64).mean((0, 1))
+sun_rgb = (v_disc - v_sky) / v_lamp                                                              # lamp colour x strength equal to the sun disc
+EXPO = 0.78 / float((v_disc).max())                                                              # a white wall facing the sun bakes to about 0.78
+log('calibration: disc', v_disc.round(3), 'sky', v_sky.round(3), 'lamp', v_lamp.round(4), 'exposure', round(EXPO, 5))
+sun_e = float(sun_rgb.max()) * EXPO; sun_ob.data.energy = sun_e; sun_ob.data.color = tuple(float(c) for c in sun_rgb / sun_rgb.max())
+bg.inputs[1].default_value = EXPO
+cal.hide_render = True
+for o in SCENERY: o.hide_render = KEEP[o.name]
+
+# ----------------------------------------------------------------------------- lightmap UVs
+def unwrap(ob, margin):
+    activate(ob); ob.data.uv_layers.new(name='UVMap') if not ob.data.uv_layers else None
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+g = OBJ['ground']; uvl = g.data.uv_layers.new(name='UVMap')                                       # the ground is mapped straight down; beyond the map it repeats the edge, which is open ground
+co = np.empty(len(g.data.vertices) * 3); g.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+li = np.empty(len(g.data.loops), dtype=np.int64); g.data.loops.foreach_get('vertex_index', li)
+uvs = np.stack([(co[li, 0] + EXT_X) / (2 * EXT_X), (co[li, 1] + EXT_Z) / (2 * EXT_Z)], 1); uvl.data.foreach_set('uv', uvs.ravel())
+TEX = ['platform', 'canopy', 'building', 'town']                                                  # groups whose light is baked to a texture
+for name in TEX: unwrap(OBJ[name], 0.003); log('unwrapped', name)
+
+# ----------------------------------------------------------------------------- bake
+RES = {'ground': 4096, 'platform': 2048, 'canopy': 2048, 'building': 2048, 'town': 1024}
+RES = {n: (r if FINAL else max(256, r // 4)) for n, r in RES.items()}
+SPP, SPP_SUN = (80, 24) if FINAL else (40, 16)
+SUNMAP = ('ground', 'platform')                                                                   # surfaces a train can shade also store how much of their light is direct sun
+def blur(a, sigma):
+    r = int(sigma * 3); k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2); k /= k.sum()
+    for ax in (0, 1):
+        p = np.pad(a, [(r, r) if i == ax else (0, 0) for i in range(a.ndim)], mode='edge'); a = sum(k[i] * np.take(p, range(i, i + a.shape[ax]), axis=ax) for i in range(2 * r + 1))
+    return a
+def srgb(a): a = np.clip(a, 0, 1); return np.where(a <= 0.0031308, a * 12.92, 1.055 * np.power(a, 1 / 2.4) - 0.055)
+LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
+def bake_group(name):
+    ob = OBJ[name]; res = RES[name]; img = bpy.data.images.new('lm_' + name, res, res, float_buffer=True, alpha=True); t = time.time()
+    full = bake_image(ob, img, {'DIRECT', 'INDIRECT'}, SPP)
+    bg.inputs[1].default_value = 0.0                                                             # sun alone: crisp shadows, almost no noise
+    direct = bake_image(ob, img, {'DIRECT'}, SPP_SUN)
+    bg.inputs[1].default_value = EXPO
+    soft = np.maximum(full - direct, 0)                                                          # sky light and bounce light: smooth, so filter the noise out of it
+    out = direct + blur(soft, 2.2 if FINAL else 1.6)
+    Image.fromarray((srgb(out) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'lm_{name}.jpg'), quality=92, subsampling=0)
+    if name in SUNMAP:
+        frac = np.clip((direct @ LUM) / np.maximum(out @ LUM, 1e-4), 0, 1)
+        Image.fromarray((frac * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'lm_{name}_sun.jpg'), quality=90)
+    bpy.data.images.remove(img)
+    log('baked', name, res, f'{time.time() - t:.0f}s')
+for name in RES: bake_group(name)
+
+def bake_vertex(ob, domain, kind='DIFFUSE'):
+    sc.render.bake.target = 'VERTEX_COLORS'; sc.cycles.samples = 192 if FINAL else 48
+    ca = ob.data.color_attributes.new('Color', 'FLOAT_COLOR', domain); ob.data.color_attributes.active_color = ca; ob.data.color_attributes.render_color_index = 0
+    activate(ob)
+    if kind == 'AO': bpy.ops.object.bake(type='AO')
+    else: bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'})
+    col = np.empty(len(ca.data) * 4, dtype=np.float32); ca.data.foreach_get('color', col); col = col.reshape(-1, 4); col[:, 3] = 1
+    col[:, :3] = np.clip(col[:, :3], 0, 1); ca.data.foreach_set('color', col.ravel()); return col[:, :3]
+for name in ('detail', 'trees'):
+    t = time.time(); bake_vertex(OBJ[name], 'CORNER' if name == 'detail' else 'POINT'); log('vertex-baked', name, f'{time.time() - t:.0f}s')
+
+# --- light along the tracks, read by the trains as they move
+probe.hide_render = False; t = time.time()
+pc = bake_vertex(probe, 'POINT').reshape(2, 3, len(PX), 4, 3).mean(3); probe.hide_render = True
+pc.astype('<f4').tofile(os.path.join(OUT, 'probes.bin'))
+log('track light probes', pc.shape, f'{time.time() - t:.0f}s', 'open light: up', pc[1, 0, 5].round(3), '+z', pc[1, 1, 5].round(3), '-z', pc[1, 2, 5].round(3))
+
+# --- trains: how much sky each point of a car can see (their colour and the light at their position are applied live)
+sc.world.light_settings.distance = 3.0
+for ob in CARS:
+    t = time.time(); bake_vertex(ob, 'POINT', 'AO'); log('ambient occlusion', ob.name, f'{time.time() - t:.0f}s')
+
+# ----------------------------------------------------------------------------- export
+def export(objs, path):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.hide_render = False; o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_materials='EXPORT', export_image_format='NONE', export_cameras=False, export_lights=False)
+    log('exported', os.path.basename(path), os.path.getsize(path) // 1024, 'kB')
+export([OBJ[n] for n in OBJ if n not in CAR_GROUPS], os.path.join(OUT, 'station.glb'))
+for key, t in TRAINS.items():
+    for g in t['cars'].values(): OBJ[g].location = (0, 0, 0)
+    export([OBJ[g] for g in t['cars'].values()], os.path.join(OUT, 'trains', key + '.glb'))
+sky_info = json.load(open(os.path.join(OUT, 'sky.json')))
+meta = {'style': STYLE, 'quality': 'final' if FINAL else 'draft', 'sunDirection': [float(x) for x in sun_dir], 'sunColor': [float(c) for c in (sun_rgb * EXPO)], 'skyScale': sky_info['skyScale'],
+        'groundExtent': [EXT_X, EXT_Z], 'lightmaps': list(RES), 'sunMaps': list(SUNMAP), 'rail': RAIL, 'trackZ': TZ, 'platformY': PLAT_Y, 'platformHalf': PL,
+        'probes': {'x0': float(PX[0]), 'x1': float(PX[-1]), 'count': len(PX)},
+        'trains': {k: {'cars': {c: g for c, g in t['cars'].items()}, 'lengths': t['lengths'], 'gap': t['gap'], 'consist': t['consist']} for k, t in TRAINS.items()}}
+json.dump(meta, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1)
+log('done')
