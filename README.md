@@ -7,7 +7,7 @@ Live: https://michaelnmadani.github.io/train-station/
 
 **Three looks**, each with its own lighting baked in Blender (buttons, no slider):
 
-- **Realistic**: a brick station with a clock tower at golden hour, lamps lit.
+- **Realistic**: a brick station with a clock tower on a bright afternoon under a rendered cloud sky, with a town of shops and flats behind it, a road with a bus shelter and car park, hedged fields, woods and far hills.
 - **Cartoon**: flat bright colours, light in steps, chunky trains under a painted sky.
 - **Wooden**: a toy train set on a play table; every train is a painted block on peg wheels, and trains come out of tunnel blocks.
 
@@ -22,7 +22,7 @@ melts, blown leaves and swaying trees. Changes cross-fade over several seconds. 
 outside the playroom window, and at night the room's lamp is on.
 
 **Screen saver**: hides the controls and runs by itself: every train in shuffled order, slow camera shots that
-sometimes follow a train, and changing weather. A click, a tap or any key ends it.
+sometimes follow a train, and changing weather. A click, a tap or any key ends it. Angles that would look through a tree are skipped.
 
 **Birds** cross the sky now and then (none at night, few in rain).
 
