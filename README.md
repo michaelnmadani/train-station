@@ -15,15 +15,27 @@ Live: https://michaelnmadani.github.io/train-station/
 Australian container freight, Sydney Tangara, Shinkansen E5, TGV Duplex, ICE 3, InterCity 125, CR400 Fuxing and
 the LNER A4 Mallard. "Random train" picks a different one each time.
 
+**Three weathers**, each baked as its own set of lighting for every look: **sunny**, **night** (moonlight, lamps, lit
+windows, stars) and **rain** (grey sky, falling rain, wet ground, now and then lightning). Changing weather
+cross-fades from one bake to the next; "Changing" lets it move on by itself every few minutes. In the wooden look the
+weather is outside the playroom window, and at night the room's lamp is on.
+
+**Screen saver**: hides the controls and runs by itself: every train in shuffled order, slow camera shots that
+sometimes follow a train, and changing weather. A click, a tap or any key ends it.
+
+**Birds** cross the sky now and then (none at night, few in rain).
+
 **What happens**: trains stop (doors open on the platform side) or run through; wheels turn, Mallard's rods move
 and it steams; diesels smoke; signals change; the departure board and the tower clock (your local time) update.
-Sound is synthesised: horns and whistles per train, engines, wheel beats, brakes.
+Sound is synthesised: horns and whistles per train, engines, wheel beats, brakes, and a background soundscape for
+each weather: birdsong and a light wind; crickets and an owl; rain, drips and thunder. The wooden look hears it
+all through the window, over a ticking clock.
 
 **Controls**: train, stops/passes/random, look, view (overview, platform, footbridge, trackside, ride on the
-train; keys 1-5), Auto trains, Sound. Space sends a train.
+train; keys 1-5), weather (W steps through), Auto trains, Sound, Screen saver (S). Space sends a train.
 
 URL options: `?style=cartoon|wooden`, `?train=mallard`, `?mode=stop|pass|random`, `?view=ride`, `?auto`,
-`?seed=7` (same order of trains every time).
+`?seed=7` (same order of trains every time), `?weather=sunny|night|rain|auto`, `?screensaver`, `?calm` (no lightning).
 
 There are no people in any of the styles.
 

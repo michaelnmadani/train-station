@@ -28,7 +28,7 @@ body { margin: 0; background: var(--sky); color: var(--ink); font: 14px/1.4 var(
   position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); top: calc(14px + env(safe-area-inset-top, 0px));
   width: min(300px, calc(100vw - 28px)); box-sizing: border-box; padding: 14px;
   background: var(--card); border: 1px solid var(--card-edge); border-radius: 14px; backdrop-filter: blur(10px);
-  display: grid; gap: 10px;
+  display: grid; gap: 10px; max-height: calc(100% - 150px - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain;
 }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #panel-body { display: grid; gap: 10px; }
@@ -45,6 +45,7 @@ button { cursor: pointer; }
 button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg button { border-radius: 999px; padding: 8px 13px; }
+.seg.tight { gap: 5px; } .seg.tight button { padding: 8px 9.5px; }
 .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1b1408; }
 #facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 13.5px; }
 #facts dt { color: var(--ink-soft); } #facts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -57,7 +58,16 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 #loading, #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--sky); font-size: 16px; }
 #loading { background: rgba(8, 14, 20, .82); backdrop-filter: blur(6px); }
 #fail p { max-width: 46ch; margin: 0 auto; }
+#fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .45s ease; }
+#fade.on { opacity: 1; }
+#saver-hint { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--card); border: 1px solid var(--card-edge);
+  font-size: 13px; color: var(--ink-soft); opacity: 0; pointer-events: none; transition: opacity .6s ease; white-space: nowrap; }
+#saver-hint.on { opacity: 1; }
+body.saver #panel, body.saver #btn-next { display: none; }
+body.saver #scene { cursor: none; }
+body.saver #status { opacity: .72; font-size: 13px; }
 @media (max-width: 520px) { #panel { padding: 11px; gap: 8px; } h1 { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { #fade, #saver-hint { transition: none; } }
 </style>
 </head>
 <body>
@@ -76,7 +86,8 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
       <option value="overview">Overview</option><option value="platform">On the platform</option><option value="bridge">From the footbridge</option><option value="trackside">Beside the track</option><option value="ride">Ride on the train</option>
     </select></label>
     <div class="seg" id="style" role="group" aria-label="Look"></div>
-    <div class="seg"><button id="btn-sound" type="button" aria-pressed="true">Sound</button><button id="btn-auto" type="button" aria-pressed="false" title="Keep sending trains without being asked">Auto trains</button></div>
+    <div class="seg tight" id="weather" role="group" aria-label="Weather"></div>
+    <div class="seg tight"><button id="btn-sound" type="button" aria-pressed="true">Sound</button><button id="btn-auto" type="button" aria-pressed="false" title="Keep sending trains without being asked">Auto trains</button><button id="btn-saver" type="button" title="Hide the controls and let trains, views and weather run by themselves">Screen saver</button></div>
     <dl id="facts"></dl>
     <p id="note"></p>
     <p id="backend"></p>
@@ -86,6 +97,8 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
     <div id="status" role="status" aria-live="polite">Platform clear</div>
     <button id="btn-next" type="button">Next train</button>
   </div>
+  <div id="fade"></div>
+  <div id="saver-hint">Click or press any key to leave the screen saver</div>
   <div id="loading">Loading the station…</div>
   <div id="fail" hidden><p>This page needs WebGPU or WebGL 2, and neither started in this browser. Try a current version of Chrome, Edge, Safari or Firefox.</p></div>
 </div>
@@ -93,7 +106,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 import * as THREE from './vendor/three.webgpu.js';
 import {
   uniform, float, vec2, vec3, color, sin, mix, smoothstep, step, fract, abs, min, max, clamp,
-  positionWorld, positionLocal, normalWorld, normalLocal, dot, floor, normalize, uv, texture, mx_noise_float, vertexColor, cameraPosition, length,
+  positionWorld, positionLocal, normalWorld, normalLocal, dot, floor, normalize, uv, texture, mx_noise_float, vertexColor, cameraPosition, length, equirectUV, attribute, pow,
 } from './vendor/three.tsl.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
@@ -163,45 +176,105 @@ controls.minDistance = 9; controls.maxDistance = 420; controls.maxPolarAngle = 1
 controls.target.set(-4, 3.4, 0); camera.position.set(52, 11, 46);
 
 /* ---------------------------------------------------------------- assets */
-const base = `assets/${STYLE}/`;
+const base = `${query.has('draft') ? 'assets-draft' : 'assets'}/${STYLE}/`;
 const texLoader = new THREE.TextureLoader(), gltfLoader = new GLTFLoader();
 const loadTex = (url, srgb = true) => texLoader.loadAsync(url).then((t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t; });
 const meta = await fetch(base + 'meta.json').then((r) => r.json());
 const RAIL = meta.rail, TZ = meta.trackZ;
-const lmNames = [...meta.lightmaps, ...meta.sunMaps.map((n) => n + '_sun')];
-const [skyTex, stationGltf, probeBuf, ...lms] = await Promise.all([
+const WEATHERS = meta.weathers || ['sunny'];                // the lighting sets baked for this style
+const sfx = (w) => (w === 'sunny' ? '' : '_' + w);
+let weather = WEATHERS.includes(query.get('weather')) ? query.get('weather') : 'sunny';
+const loadLightmaps = (w) => Promise.all(meta.lightmaps.map((n) => loadTex(`${base}lm_${n}${sfx(w)}.jpg`))).then((ts) => Object.fromEntries(meta.lightmaps.map((n, i) => [n, ts[i]])));
+const [skyTex, stationGltf, probeBufs, lmFirst, ...sunTex] = await Promise.all([
   S.sky === 'photo' ? texLoader.loadAsync(base + 'sky.jpg').then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; }) : null,
   gltfLoader.loadAsync(base + 'station.glb'),
-  fetch(base + 'probes.bin').then((r) => r.arrayBuffer()),
-  ...lmNames.map((n) => loadTex(`${base}lm_${n}.jpg`, !n.endsWith('_sun'))),
+  Promise.all(WEATHERS.map((w) => fetch(`${base}probes${sfx(w)}.bin`).then((r) => r.arrayBuffer()))),
+  loadLightmaps(weather),
+  ...meta.sunMaps.map((n) => loadTex(`${base}lm_${n}_sun.jpg`, false)),
 ]);
-const lightmap = Object.fromEntries(lmNames.map((n, i) => [n, lms[i]]));
-if (S.sky === 'photo') {
-  skyTex.mapping = THREE.EquirectangularReflectionMapping;
-  scene.background = skyTex; scene.environment = skyTex;
-  scene.backgroundIntensity = scene.environmentIntensity = 1 / meta.skyScale;
-} else if (S.sky === 'drawn') {                             // a painted sky: a blue gradient with puffy clouds
+const sunMap = Object.fromEntries(meta.sunMaps.map((n, i) => [n, sunTex[i]]));
+let lmTex = lmFirst;                                        // each lightmap is read through two texture nodes, so one weather can fade into the next
+const lm = Object.fromEntries(meta.lightmaps.map((n) => [n, { a: texture(lmFirst[n], uv()), b: texture(lmFirst[n], uv()) }]));
+const lampGlow = [], headGlow = [];
+
+/* ---------------------------------------------------------------- weather
+   Three weathers, each with its own set of light baked in Blender: sunny, night and rain. Changing weather cross-fades the baked
+   light, the sky and everything that follows from them. wv holds how much of each is showing; W carries the same to the shaders. */
+const wv = Object.fromEntries(['sunny', 'night', 'rain'].map((n) => [n, n === weather ? 1 : 0]));
+const W = { sunny: uniform(wv.sunny), night: uniform(wv.night), rain: uniform(wv.rain) };
+const uBlend = uniform(0), uFlash = uniform(0), uRainT = uniform(0);
+const wmix = (t) => t[0] * wv.sunny + t[1] * wv.night + t[2] * wv.rain;                // a number for each weather: [sunny, night, rain]
+const tmpA = new THREE.Color(), tmpB = new THREE.Color();
+const cmix = (t, out = tmpA) => { out.setRGB(0, 0, 0); t.forEach((h, i) => { tmpB.set(h); const k = [wv.sunny, wv.night, wv.rain][i]; out.r += tmpB.r * k; out.g += tmpB.g * k; out.b += tmpB.b * k; }); return out; };
+const LOOK = {
+  realistic: { fog: [0xb9ad9a, 0x0a0f1a, 0x8d949b], haze: [0.0016, 0.0016, 0.0042], env: [1, 0.035, 0.42], sun: [1, 0.06, 0], amb: [0xffffff, 0x3a4668, 0xb4bac2], lamp: [0.55, 1.05, 0.8], head: [0.9, 2.2, 1.5], beam: [0, 0.5, 0.16],
+    win: [0.02, 0.11, 0.03], sign: [1, 0.42, 0.78], smoke: [0xfff0d8, 0x333a4d, 0x9da3a8], hill: [0xffffff, 0x10141f, 0xb9c0c8], room: [0, 0, 0] },
+  cartoon: { fog: [0xcfeaff, 0x1b2c66, 0xaebccb], haze: [0.0009, 0.0009, 0.003], env: [1, 1, 1], sun: [1, 0.3, 0.5], amb: [0xffffff, 0x5a6cb8, 0xb9c4d0], lamp: [0, 1.0, 0.4], head: [0, 1.6, 0.8], beam: [0, 0.55, 0.15],
+    win: [0, 0.75, 0.2], sign: [1, 0.6, 0.85], smoke: [0xffffff, 0x5a6699, 0xb4bcc6], hill: [0xffffff, 0x3a4c9a, 0xb4c2d2], room: [0, 0, 0] },
+  wooden: { fog: [0xd9c7ab, 0x241c14, 0xb3aca0], haze: [0, 0, 0], env: [1, 1, 1], sun: [1, 0.3, 0.6], amb: [0xffffff, 0x8a6a48, 0xbfc2c4], lamp: [0, 0, 0], head: [0, 0, 0], beam: [0, 0, 0],
+    win: [0, 0, 0], sign: [1, 1, 1], smoke: [0xffffff, 0x8a6a48, 0xbfc2c4], hill: [0xffffff, 0xffffff, 0xffffff], room: [0xf2f8ff, 0x0d1424, 0xa9b4be] },
+}[STYLE];
+const uAmb = uniform(new THREE.Color(1, 1, 1)), uFog = uniform(new THREE.Color(S.fog[0])), uHill = uniform(new THREE.Color(1, 1, 1)), uCloud = uniform(new THREE.Color(1, 1, 1));
+const uWin = uniform(LOOK.win[0]), uSign = uniform(1), uRoom = uniform(new THREE.Color(LOOK.room[0]));
+const moonDir = new V3().fromArray(meta.moonDirection || [-0.67, 0.62, 0.42]).normalize();
+
+/* the sky is a dome that travels with the camera: a photograph or a painted gradient by day, a dark gradient with stars and a moon
+   at night, an even grey under rain */
+const skyGroup = new THREE.Group(); scene.add(skyGroup);
+if (S.sky !== 'room') {
+  const dir = normalize(positionLocal), up = dir.y, drawn = S.sky === 'drawn';
+  let day;
+  if (drawn) day = mix(color('#d8f0ff'), color('#3f9cf0'), smoothstep(-0.02, 0.55, up));
+  else { skyTex.mapping = THREE.EquirectangularReflectionMapping; scene.environment = skyTex; day = texture(skyTex, equirectUV(dir)).rgb.mul(1 / meta.skyScale); }
+  const moonGlow = pow(max(dot(dir, vec3(moonDir.x, moonDir.y, moonDir.z)), 0), 24);
+  const night = drawn ? mix(color('#3a56b0'), color('#0c1440'), smoothstep(-0.02, 0.6, up)).add(color('#8fa8ff').mul(moonGlow.mul(0.25)))
+    : mix(color('#0d1830'), color('#02040b'), smoothstep(-0.03, 0.55, up)).add(color('#5f7fc0').mul(moonGlow.mul(0.10)));
+  const mottle = mx_noise_float(dir.mul(vec3(3, 7, 3)).add(vec3(uRainT.mul(0.004), 0, 0))).mul(0.5).add(0.5);
+  const rain = drawn ? mix(color('#c3ced9'), color('#7f8fa3'), smoothstep(-0.02, 0.6, up)).mul(mottle.mul(0.12).add(0.94))
+    : mix(color('#8e959c'), color('#5c636b'), smoothstep(-0.02, 0.7, up)).mul(mottle.mul(0.35).add(0.8));
   const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
-  dome.colorNode = mix(color('#d8f0ff'), color('#3f9cf0'), smoothstep(-0.02, 0.55, normalize(positionLocal).y));
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(8500, 32, 16), dome); sky.renderOrder = -10; scene.add(sky);
-  const white = new THREE.MeshBasicNodeMaterial({ fog: false }); white.colorNode = mix(color('#c9dcef'), color('#ffffff'), smoothstep(-0.5, 0.3, normalLocal.y));
-  const ball = new THREE.SphereGeometry(1, 14, 10); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 26; i++) {
-    const a = rnd() * Math.PI * 2, r = 2600 + rnd() * 3400, cloud = new THREE.Group(); cloud.position.set(Math.cos(a) * r, 700 + rnd() * 900, Math.sin(a) * r);
-    for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(ball, white), s = 150 + rnd() * 190; b.scale.set(s * 1.5, s * 0.8, s * 1.1); b.position.set((k - 2.5) * 190 + rnd() * 60, rnd() * 70, rnd() * 120 - 60); cloud.add(b); }
-    cloud.lookAt(0, cloud.position.y, 0); scene.add(cloud);
+  dome.colorNode = day.mul(W.sunny).add(night.mul(W.night)).add(rain.mul(W.rain)).add(uFlash.mul(drawn ? 0.35 : 0.5));
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(8500, 48, 24), dome); sky.renderOrder = -10; sky.frustumCulled = false; skyGroup.add(sky);
+  { // stars: small soft squares fixed to the dome, brighter and fewer toward the big ones
+    const N = drawn ? 260 : 900, pos = [], uvs = [], col = [], idx = []; let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < N; i++) {
+      const y = 0.04 + rnd() * 0.96, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - y * y), c = new V3(Math.cos(a) * r, y, Math.sin(a) * r), u = new V3(-Math.sin(a), 0, Math.cos(a)), v = new V3().crossVectors(c, u);
+      const big = Math.pow(rnd(), 6), s = (drawn ? 34 : 13) * (1 + big * 2.2), b = (0.35 + 0.65 * rnd()) * (0.5 + big);
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([p, q]) => { pos.push(c.x * 8200 + (u.x * p + v.x * q) * s, c.y * 8200 + (u.y * p + v.y * q) * s, c.z * 8200 + (u.z * p + v.z * q) * s); uvs.push(p, q); col.push(b, b, b * (0.85 + 0.3 * rnd())); });
+      idx.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const d = length(uv()), twinkle = sin(uRainT.mul(3.1).add(positionLocal.x.mul(0.013)).add(positionLocal.z.mul(0.017))).mul(0.25).add(0.75);
+    m.colorNode = vertexColor().rgb.mul(drawn ? 1.0 : 1.7).mul(twinkle); m.opacityNode = float(1).sub(smoothstep(drawn ? 0.55 : 0.1, 1.0, d)).mul(W.night);
+    const stars = new THREE.Mesh(g, m); stars.frustumCulled = false; stars.renderOrder = -9; skyGroup.add(stars);
+  }
+  { // the moon
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+    const p = uv().sub(0.5).mul(2), r = length(p), craters = drawn ? float(1).sub(step(length(p.sub(vec2(0.3, 0.25))), 0.22).mul(0.14)).sub(step(length(p.add(vec2(0.35, 0.1))), 0.3).mul(0.12)).sub(step(length(p.sub(vec2(-0.05, -0.5))), 0.16).mul(0.12))
+      : mx_noise_float(vec3(p.mul(2.2), 3)).mul(0.22).add(0.86);
+    m.colorNode = color(drawn ? '#fff6c9' : '#e6ecff').mul(drawn ? 1 : 2.6).mul(craters); m.opacityNode = float(1).sub(smoothstep(0.94, 1.0, r)).mul(W.night);
+    const moon = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); moon.scale.setScalar(drawn ? 620 : 330); moon.position.copy(moonDir).multiplyScalar(8000); moon.lookAt(0, 0, 0); moon.renderOrder = -8; skyGroup.add(moon);
+  }
+  if (drawn) {                                              // puffy clouds, which turn grey under rain and dark at night
+    const white = new THREE.MeshBasicNodeMaterial({ fog: false }); white.colorNode = mix(color('#c9dcef'), color('#ffffff'), smoothstep(-0.5, 0.3, normalLocal.y)).mul(uCloud);
+    const ball = new THREE.SphereGeometry(1, 14, 10); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 26; i++) {
+      const a = rnd() * Math.PI * 2, r = 2600 + rnd() * 3400, cloud = new THREE.Group(); cloud.position.set(Math.cos(a) * r, 700 + rnd() * 900, Math.sin(a) * r);
+      for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(ball, white), s = 150 + rnd() * 190; b.scale.set(s * 1.5, s * 0.8, s * 1.1); b.position.set((k - 2.5) * 190 + rnd() * 60, rnd() * 70, rnd() * 120 - 60); cloud.add(b); }
+      cloud.lookAt(0, cloud.position.y, 0); scene.add(cloud);
+    }
   }
 } else scene.background = new THREE.Color(0xd9c7ab);
 scene.fog = new THREE.FogExp2(S.fog[0], S.fog[1]);         // haze, which also hides where the tracks end
 
 const sunDir = new V3().fromArray(meta.sunDirection).normalize();
-{ // the sun only lights bare metal (rails, wires); everything else carries light baked in Blender
-  const c = meta.sunColor, mx = Math.max(...c), sun = new THREE.DirectionalLight(new THREE.Color(c[0] / mx, c[1] / mx, c[2] / mx), mx);
-  sun.position.copy(sunDir).multiplyScalar(400); scene.add(sun);
-  const disc = new THREE.Mesh(new THREE.SphereGeometry(55, 24, 12), new THREE.MeshBasicNodeMaterial({ color: S.flat ? new THREE.Color(1.0, 0.95, 0.55) : new THREE.Color(60, 44, 26), fog: false }));
-  disc.visible = S.sky !== 'room'; if (S.flat) disc.scale.setScalar(3);
-  disc.position.copy(sunDir).multiplyScalar(8000); scene.add(disc);
-}
+const sunC = meta.sunColor, sunMx = Math.max(...sunC);
+const sunLight = new THREE.DirectionalLight(new THREE.Color(sunC[0] / sunMx, sunC[1] / sunMx, sunC[2] / sunMx), sunMx);   // the sun only lights bare metal (rails, wires); everything else carries light baked in Blender
+sunLight.position.copy(sunDir).multiplyScalar(400); scene.add(sunLight);
+const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(55, 24, 12), new THREE.MeshBasicNodeMaterial({ color: S.flat ? new THREE.Color(1.0, 0.95, 0.55) : new THREE.Color(60, 44, 26), fog: false, transparent: true, depthWrite: false }));
+sunDisc.visible = S.sky !== 'room'; if (S.flat) sunDisc.scale.setScalar(3);
+sunDisc.position.copy(sunDir).multiplyScalar(8000); skyGroup.add(sunDisc);
 
 /* ---------------------------------------------------------------- train shadows on the station
    A train is close to a box, so its shadow is found exactly: from each point, does the path to the sun cross a train's box?
@@ -217,6 +290,12 @@ const shade = (() => {
     lit = lit.mul(float(1).sub(smoothstep(0.0, 0.55, far.sub(near))));
   }
   return lit;                                               // 1 in the open, 0 in a train's shadow
+})();
+
+const underCanopy = (() => {                                 // 1 under a platform canopy, where no rain falls
+  let k = float(0);
+  for (const [za, zb, x0, x1] of meta.canopy || []) k = max(k, step(Math.min(za, zb), P.z).mul(step(P.z, Math.max(za, zb))).mul(step(x0, P.x)).mul(step(P.x, x1)));
+  return k.mul(step(P.y, (meta.roofY || 6) + 0.6));
 })();
 
 /* ---------------------------------------------------------------- surface colours (procedural, no image textures) */
@@ -304,8 +383,9 @@ const FLAT = {
 }[STYLE] || {};
 const albedoOf = (name) => { const f = FLAT[name]; return f ? (typeof f === 'function' ? f() : color(f)) : (ALBEDO[name] || (() => color('#888888')))(); };
 const materials = new Map();
-function stationMaterial(name, group) {
-  const key = name + '|' + group;
+const WET = { paving: 0.5, asphalt: 0.6, concrete: 0.35, canopy_roof: 0.5, slate: 0.4, town_roof: 0.3, bridge_panel: 0.2 };
+function stationMaterial(name, group, wx = false) {
+  const key = name + '|' + group + (wx ? '|wx' : '');
   if (materials.has(key)) return materials.get(key);
   let m;
   if ((name === 'rail_steel' || name === 'wire') && !S.flat) {   // bare metal: lit live by the sun and the sky
@@ -313,19 +393,32 @@ function stationMaterial(name, group) {
     m.colorNode = name === 'wire' ? color('#2a2522') : mix(color('#6b5a4c'), color('#c9c6c2'), smoothstep(0.5, 0.9, normalWorld.y));   // polished running surface, rusty sides
   } else {
     m = new THREE.MeshBasicNodeMaterial();
-    if (GLOW[name]) { m.colorNode = color(GLOW[name][0]).mul(GLOW[name][1]); materials.set(key, m); return m; }   // lamps and lit windows shine by themselves
+    if (GLOW[name]) {                                         // lamps and lit windows shine by themselves; the toy room's window shows the weather outside
+      m.colorNode = name === 'window_day' ? uRoom.mul(mix(float(1), mx_noise_float(vec3(P.x.mul(0.03), P.y.mul(0.004).add(uRainT.mul(0.7)), 1)).mul(0.22).add(0.9), W.rain)).mul(uFlash.mul(2.5).add(1)) : color(GLOW[name][0]).mul(GLOW[name][1]);
+      materials.set(key, m); return m;
+    }
     const albedo = albedoOf(name);
-    let light = group === 'rails' || group === 'wires' ? vec3(0.85) : lightmap[group] ? texture(lightmap[group], uv()).rgb : vertexColor().rgb;
-    if (lightmap[group + '_sun']) light = light.mul(float(1).sub(texture(lightmap[group + '_sun'], uv()).r.mul(float(1).sub(shade))));
-    else if (group === 'detail') light = light.mul(shade.mul(0.5).add(0.5));
-    m.colorNode = albedo.mul(band(light));
+    let light = group === 'rails' || group === 'wires' ? vec3(0.85).mul(uAmb) : lm[group] ? mix(lm[group].a.rgb, lm[group].b.rgb, uBlend)
+      : wx ? vertexColor().rgb.mul(W.sunny).add(attribute('color_1', 'vec4').rgb.mul(W[WEATHERS[1]])).add(attribute('color_2', 'vec4').rgb.mul(W[WEATHERS[2]])) : vertexColor().rgb;
+    if (sunMap[group]) light = light.mul(float(1).sub(texture(sunMap[group], uv()).r.mul(float(1).sub(shade)).mul(W.sunny)));   // a train's shadow takes away the sun's share
+    else if (group === 'detail') light = light.mul(mix(float(1), shade.mul(0.5).add(0.5), W.sunny));
+    light = light.mul(uFlash.mul(1.4).add(1)).add(uFlash.mul(0.08));                                 // lightning
+    let col = albedo.mul(band(light));
+    if (S.flat && (name === 'lamp' || name === 'glass_lit')) col = mix(col, albedo.mul(1.12), max(W.night, W.rain.mul(0.5)));
+    const open = float(1).sub(underCanopy).mul(smoothstep(0.3, 0.7, normalWorld.y)).mul(W.rain), wet = WET[name];      // rain: open ground darkens, and smooth surfaces mirror the sky, most of all in puddles
+    if (name === 'ground' && !S.flat) col = col.mul(float(1).sub(W.rain.mul(0.2)));
+    else if (wet && STYLE === 'realistic') {
+      const fres = pow(float(1).sub(abs(normalize(cameraPosition.sub(P)).y)), 4), puddle = wet > 0.45 ? smoothstep(0.5, 0.64, nz(0.3, 21)) : float(0);
+      col = mix(col.mul(float(1).sub(open.mul(0.26))), color('#8b939b').mul(0.62).mul(uFlash.mul(1.2).add(1)), open.mul(clamp(fres.mul(wet * 1.3).add(puddle.mul(0.34)), 0, 0.62)));
+    } else if (wet > 0.45 && STYLE === 'cartoon') col = mix(col, color('#a9cfee'), open.mul(smoothstep(0.6, 0.63, nz(0.3, 21))).mul(0.42));
+    m.colorNode = col;
   }
   materials.set(key, m); return m;
 }
 stationGltf.scene.traverse((o) => {
   if (!o.isMesh) return;
   let group = o.name; for (let p = o; p && p !== stationGltf.scene; p = p.parent) group = p.name;
-  o.material = stationMaterial(o.material.name, group);
+  o.material = stationMaterial(o.material.name, group, WEATHERS.length === 3 && o.geometry.hasAttribute('color_1') && o.geometry.hasAttribute('color_2'));
   if ((query.get('hide') || '').split(',').includes(group)) o.visible = false;   // for inspecting trains: ?hide=detail,canopy
 });
 scene.add(stationGltf.scene);
@@ -336,8 +429,8 @@ function lettering(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { tex: t, redraw: () => { draw(g, w, h); t.needsUpdate = true; } };
 }
-function panel(tex, w, h, x, y, z, ry, dim = 0.8) {
-  const m = new THREE.MeshBasicNodeMaterial(); m.colorNode = texture(tex, uv()).rgb.mul(dim);
+function panel(tex, w, h, x, y, z, ry, dim = 0.8, sign = false) {
+  const m = new THREE.MeshBasicNodeMaterial(); m.colorNode = texture(tex, uv()).rgb.mul(sign ? uSign.mul(dim) : dim);
   const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(x, y, z); p.rotation.y = ry; scene.add(p); return p;
 }
 {
@@ -345,7 +438,7 @@ function panel(tex, w, h, x, y, z, ry, dim = 0.8) {
     g.fillStyle = '#123a7c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f2f0e8'; g.lineWidth = 10; g.strokeRect(14, 14, w - 28, h - 28);
     g.fillStyle = '#f2f0e8'; g.font = '600 118px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(STATION_NAME, w / 2, h / 2 + 6, w - 90);
   });
-  for (const [x, y, z] of query.has('hide') ? [] : meta.nameBoards || []) { panel(name.tex, 3.2, 0.8, x, y, z + 0.056, 0); panel(name.tex, 3.2, 0.8, x, y, z - 0.056, Math.PI); }
+  for (const [x, y, z] of query.has('hide') ? [] : meta.nameBoards || []) { panel(name.tex, 3.2, 0.8, x, y, z + 0.056, 0, 0.8, true); panel(name.tex, 3.2, 0.8, x, y, z - 0.056, Math.PI, 0.8, true); }
 }
 let boardRows = [['', ''], ['', '']];
 const board = lettering(1024, 340, (g, w, h) => {              // the departure board: amber letters, redrawn when something changes
@@ -376,6 +469,8 @@ if (meta.clock) {                                             // the tower clock
     face.position.set(C.centre[0], C.centre[1], C.centre[2]).addScaledVector(d, C.out); face.rotation.y = a * Math.PI / 2; scene.add(face);
     const hand = (len, wide) => { const g = new THREE.BoxGeometry(wide, len, 0.04); g.translate(0, len * 0.42, 0); const m = new THREE.Mesh(g, dark); face.add(m); return m; };
     for (let k = 0; k < 12; k++) { const tick = new THREE.Mesh(new THREE.BoxGeometry(k % 3 ? 0.06 : 0.11, 0.26, 0.02), dark); tick.position.set(Math.sin(k * Math.PI / 6) * C.r * 0.84, Math.cos(k * Math.PI / 6) * C.r * 0.84, 0); tick.rotation.z = -k * Math.PI / 6; face.add(tick); }
+    if (STYLE !== 'wooden') { const lit = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); lit.colorNode = color('#fff1cf').mul(S.flat ? 1 : 0.95); lit.opacityNode = max(W.night.mul(0.9), W.rain.mul(0.35));   // the dial is lit from behind after dark
+      const dial = new THREE.Mesh(new THREE.CircleGeometry(C.r * 0.97, 40), lit); dial.position.z = -0.012; face.add(dial); }
     clockHands.push({ hour: hand(C.r * 0.5, 0.14), minute: hand(C.r * 0.78, 0.09) });
   }
 }
@@ -403,11 +498,19 @@ const glowTex = (() => {                                      // a soft round gl
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
 })();
 const glowMats = {};
-function glow(hex, size, strength = 1) {
-  const k = hex + strength, m = glowMats[k] || (glowMats[k] = new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(hex).multiplyScalar(strength), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+function glow(hex, size, strength = 1, list = null) {      // list: lamps or headlights, whose glow grows at night
+  const k = hex + strength + (list === lampGlow ? 'L' : list ? 'H' : ''); let m = glowMats[k];
+  if (!m) {
+    m = glowMats[k] = new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(hex).multiplyScalar(strength), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    if (list) { list.push({ mat: m, base: m.color.clone() }); m.color.multiplyScalar(wmix(list === lampGlow ? LOOK.lamp : LOOK.head)); }
+  }
   const s = new THREE.Sprite(m); s.scale.setScalar(size); return s;
 }
-if (!S.flat) for (const [x, y, z] of meta.lamps || []) { const s = glow('#ffd9a0', 1.7, 0.55); s.position.set(x, y, z); scene.add(s); }
+if (STYLE !== 'wooden') for (const [x, y, z] of meta.lamps || []) { const s = glow('#ffd9a0', S.flat ? 2.6 : 1.7, 1, lampGlow); s.position.set(x, y, z); scene.add(s); }
+const uBeam = uniform(0);                                   // at night a headlight throws a pool of light along the track
+const beamGeo = new THREE.PlaneGeometry(40, 4.4); beamGeo.rotateX(-Math.PI / 2);
+const beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+{ const u = uv().x, v = abs(uv().y.mul(2).sub(1)); beamMat.colorNode = color('#ffe6b0').mul(pow(float(1).sub(u), 1.6)).mul(smoothstep(0.0, 0.1, u)).mul(float(1).sub(v.mul(v))).mul(uBeam); }
 { // far hills: only a silhouette in the haze, so the land does not end in a flat line
   const N = 180, pos = [], col = [], idx = [], haze = new THREE.Color(0xb9ad9a), land = new THREE.Color(0x4f5a66);
   for (let i = 0; i <= N; i++) {
@@ -416,7 +519,7 @@ if (!S.flat) for (const [x, y, z] of meta.lamps || []) { const s = glow('#ffd9a0
     if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }); m.colorNode = vertexColor().rgb;
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }); m.colorNode = mix(vertexColor().rgb.mul(uHill), uFog, W.rain.mul(0.8));
   if (S.flat) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, i % 2 ? 0.42 : 0.62, i % 2 ? 0.72 : 0.84, i % 2 ? 0.36 : 0.52); }
   if (STYLE !== 'wooden') scene.add(new THREE.Mesh(g, m));
 }
@@ -470,7 +573,7 @@ function updateSmoke(dt) {
     for (let k = 0; k < 4; k++) {
       const sx = k === 0 || k === 3 ? -s : s, sy = k < 2 ? -s : s, o = i * 12 + k * 3, c = i * 16 + k * 4, lit = p.shade * (0.82 + 0.18 * (sy > 0 ? 1 : 0.55));
       pos[o] = p.x + camRight.x * sx + camUp.x * sy || 0; pos[o + 1] = p.y + camRight.y * sx + camUp.y * sy || 0; pos[o + 2] = p.z + camRight.z * sx + camUp.z * sy || 0;
-      col[c] = lit * 1.0 || 0; col[c + 1] = lit * 0.93 || 0; col[c + 2] = lit * 0.84 || 0; col[c + 3] = a;
+      col[c] = lit * smokeTint.r || 0; col[c + 1] = lit * smokeTint.g || 0; col[c + 2] = lit * smokeTint.b || 0; col[c + 3] = a;
     }
   }
   smokeGeo.attributes.position.needsUpdate = true; smokeGeo.attributes.color.needsUpdate = true;
@@ -481,7 +584,7 @@ function updateSmoke(dt) {
    by its own position, so it darkens under the canopy and brightens in the open, and multiplies it by its own baked shading. */
 const PR = meta.probes;
 const probeTex = (() => {
-  const src = new Float32Array(probeBuf), n = PR.count, data = new Uint16Array(n * 6 * 4);
+  const src = new Float32Array(probeBufs[WEATHERS.indexOf(weather)]), n = PR.count, data = new Uint16Array(n * 6 * 4);
   for (let i = 0; i < n * 6; i++) { for (let c = 0; c < 3; c++) data[i * 4 + c] = THREE.DataUtils.toHalfFloat(src[i * 3 + c]); data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1); }
   const t = new THREE.DataTexture(data, n, 6, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
@@ -492,8 +595,121 @@ const trainLight = (() => {
   const at = (k) => texture(probeTex, vec2(u, row.add(k + 0.5).div(6))).rgb;
   const up = at(0), front = at(1), back = at(2), n = normalWorld, w = n.mul(n), side = front.add(back).mul(0.5);
   const y = mix(side.mul(0.22), up, step(0, n.y)), z = mix(back, front, step(0, n.z));
-  return side.mul(w.x).add(y.mul(w.y)).add(z.mul(w.z));
+  return side.mul(w.x).add(y.mul(w.y)).add(z.mul(w.z)).mul(uFlash.mul(1.4).add(1));
 })();
+
+/* ---------------------------------------------------------------- weather: applying it, rain, lightning */
+const probeData = Object.fromEntries(WEATHERS.map((w, i) => [w, new Float32Array(probeBufs[i])]));
+const sunBase = sunLight.color.clone(), sunPower = sunLight.intensity, moonCol = new THREE.Color(0.62, 0.74, 1.0), envBase = S.sky === 'photo' ? 1 / meta.skyScale : 1;
+const smokeTint = new THREE.Color(1, 0.93, 0.84);
+function applyWeather() {
+  for (const n in W) W[n].value = wv[n];
+  scene.fog.color.copy(cmix(LOOK.fog)); scene.fog.density = wmix(LOOK.haze); uFog.value.copy(scene.fog.color);
+  scene.environmentIntensity = envBase * wmix(LOOK.env);
+  const night = wv.night > 0.5;                              // the moon takes over from the sun half way through the change
+  sunLight.color.copy(night ? moonCol : sunBase); sunLight.intensity = sunPower * (night ? LOOK.sun[1] * wv.night : LOOK.sun[0] * wv.sunny + LOOK.sun[2] * wv.rain);
+  sunLight.position.copy(night ? moonDir : sunDir).multiplyScalar(400);
+  sunDisc.material.opacity = wv.sunny; sunDisc.visible = S.sky !== 'room' && wv.sunny > 0.01;
+  uAmb.value.copy(cmix(LOOK.amb)); uHill.value.copy(cmix(LOOK.hill)); uCloud.value.copy(cmix([0xffffff, 0x39457a, 0x9aa5b3])); uRoom.value.copy(cmix(LOOK.room));
+  uWin.value = wmix(LOOK.win); uSign.value = wmix(LOOK.sign); smokeTint.copy(cmix(LOOK.smoke));
+  for (const [list, t] of [[lampGlow, LOOK.lamp], [headGlow, LOOK.head]]) for (const g of list) g.mat.color.copy(g.base).multiplyScalar(wmix(t));
+  uBeam.value = wmix(LOOK.beam);
+  if (S.sky === 'room') scene.background.copy(scene.fog.color);
+  const src = WEATHERS.map((w) => [probeData[w], wv[w]]).filter((p) => p[1] > 0.001), data = probeTex.image.data, n = data.length / 4;
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { let v = 0; for (const [d, k] of src) v += d[i * 3 + c] * k; data[i * 4 + c] = THREE.DataUtils.toHalfFloat(v); }
+  probeTex.needsUpdate = true;
+}
+let trans = null, queued = null;
+async function setWeather(w, secs = 7) {                    // loads that weather's baked light, then fades to it
+  if (!WEATHERS.includes(w)) return;
+  if (trans) { queued = [w, secs]; return; }
+  showWeather(w);
+  if (w === weather) return;
+  trans = { to: w, t: 0, T: Math.max(secs, 0.001), ready: false };
+  const tex = await loadLightmaps(w);
+  for (const n of meta.lightmaps) lm[n].b.value = tex[n];
+  trans.tex = tex; trans.ready = true;
+  if (secs === 0) updateWeather(1);
+}
+let boltAt = 0, flashT = -1;
+function updateWeather(dt) {
+  uRainT.value = (uRainT.value + dt) % 600;
+  if (trans && trans.ready) {
+    trans.t += dt; const u = clamp01(trans.t / trans.T), k = u * u * (3 - 2 * u);
+    uBlend.value = k; for (const n in wv) wv[n] = (n === weather ? 1 - k : 0) + (n === trans.to ? k : 0);
+    if (u >= 1) {
+      for (const n of meta.lightmaps) lm[n].a.value = trans.tex[n];
+      uBlend.value = 0; for (const t of Object.values(lmTex)) t.dispose(); lmTex = trans.tex; weather = trans.to; trans = null;
+      if (queued) { const q = queued; queued = null; setWeather(...q); }
+    }
+    applyWeather();
+  }
+  if (wv.rain > 0.7 && !query.has('calm')) {                 // now and then, lightning: two quick flashes, and thunder a moment later
+    if (!boltAt) boltAt = clock + 14 + rand() * 40;
+    if (clock > boltAt) { boltAt = clock + 28 + rand() * 70; flashT = 0; thunder(0.8 + rand() * 3.5); }
+  } else boltAt = 0;
+  if (flashT >= 0) {
+    flashT += dt; uFlash.value = 0.6 * Math.max(Math.exp(-flashT * 28), flashT > 0.2 ? 0.8 * Math.exp(-(flashT - 0.2) * 12) : 0);
+    if (flashT > 0.9) { flashT = -1; uFlash.value = 0; }
+  }
+  rain.visible = wv.rain > 0.01 && S.sky !== 'room';
+  skyGroup.position.copy(camera.position);
+}
+const rain = (() => {                                        // streaks in a box that travels with the camera; each falls, and wraps round to the top
+  const N = S.flat ? 2600 : 5200, pos = new Float32Array(N * 6), end = new Float32Array(N * 2), rnd = new Float32Array(N * 2);
+  for (let i = 0; i < N; i++) { const x = Math.random() * 80, y = Math.random() * 46, z = Math.random() * 80, r = Math.random(); pos.set([x, y, z, x, y, z], i * 6); end.set([0, 1], i * 2); rnd.set([r, r], i * 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('end', new THREE.BufferAttribute(end, 1)); g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 1));
+  const m = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }), B = vec3(80, 46, 80), speed = attribute('rnd', 'float').mul(0.45).add(0.8).mul(S.flat ? 17 : 25);
+  const rel = positionLocal.add(vec3(uRainT.mul(2.2), uRainT.mul(speed).negate(), 0)).sub(cameraPosition);
+  m.positionNode = cameraPosition.add(fract(rel.div(B)).mul(B)).sub(B.mul(vec3(0.5, 0.28, 0.5))).add(vec3(0.08, -1, 0).mul(attribute('end', 'float').mul(S.flat ? 1.5 : 1.0)));
+  m.colorNode = S.flat ? color('#eef6ff') : color('#aeb9c6'); m.opacityNode = W.rain.mul(S.flat ? 0.55 : 0.34).mul(float(1).sub(underCanopy)).mul(step(0.2, P.y));
+  const o = new THREE.LineSegments(g, m); o.frustumCulled = false; o.renderOrder = 6; o.visible = false; scene.add(o); return o;
+})();
+
+/* ---------------------------------------------------------------- birds: now and then a few cross the sky
+   Each is a body and two wings that beat; a flock keeps a loose formation and flies straight over. None at night, few in rain. */
+const birdLook = { realistic: { size: 1, tint: 0x2a2826, high: [16, 48], far: 520, speed: [11, 15] }, cartoon: { size: 2.1, tint: 0xffffff, high: [22, 55], far: 520, speed: [10, 14] }, wooden: { size: 3.2, tint: 0xffffff, high: [38, 70], far: 300, speed: [9, 12] } }[STYLE];
+const birdMats = (STYLE === 'wooden' ? ['#d8352b', '#2f62c8', '#f2bd2b', '#3f9a45'] : STYLE === 'cartoon' ? ['#ffffff', '#f4f6fa'] : ['#2a2826', '#3a3532', '#55504a']).map((hex) => {
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.colorNode = color(hex).mul(mix(float(0.62), float(1), step(0, normalWorld.y))).mul(uAmb); return m; });
+const flatGeo = (pts) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.computeVertexNormals(); return g; };
+const wingIn = flatGeo([0.11, 0, 0, -0.1, 0, 0, -0.08, 0, 0.27, 0.11, 0, 0, -0.08, 0, 0.27, 0.1, 0, 0.27]);      // each wing has an inner part and a pointed outer part that trails behind it
+const wingOut = flatGeo([0.1, 0, 0, -0.08, 0, 0, -0.13, 0, 0.36, 0.1, 0, 0, -0.13, 0, 0.36, 0.0, 0, 0.2]);
+const bodyGeo = (() => { const g = new THREE.SphereGeometry(1, 8, 6); g.scale(0.25, 0.055, 0.06); return g; })();
+const headGeo = (() => { const g = new THREE.SphereGeometry(0.05, 6, 5); g.translate(0.25, 0.03, 0); return g; })();
+const tailGeo = flatGeo([-0.22, 0, 0, -0.46, 0, 0.09, -0.46, 0, -0.09]);
+let flock = null, birdsAt = 6 + Math.random() * 14;
+function sendBirds() {
+  const L = birdLook, a = rand() * Math.PI * 2, heading = a + Math.PI + (rand() - 0.5) * 0.9, sp = L.speed[0] + rand() * (L.speed[1] - L.speed[0]);
+  const dir = new V3(Math.cos(heading), 0, Math.sin(heading)), side = new V3(-dir.z, 0, dir.x), n = wv.rain > 0.5 ? 1 + Math.floor(rand() * 2) : rand() < 0.25 ? 1 : 3 + Math.floor(rand() * 7);
+  const root = new THREE.Group(); root.position.set(Math.cos(a) * L.far, L.high[0] + rand() * (L.high[1] - L.high[0]), Math.sin(a) * L.far); root.rotation.y = Math.atan2(-dir.z, dir.x);
+  const birds = [];
+  for (let i = 0; i < n; i++) {
+    const b = new THREE.Group(), mat = birdMats[Math.floor(Math.random() * birdMats.length)], row = Math.ceil(i / 2), sgn = i % 2 ? 1 : -1;
+    b.add(new THREE.Mesh(bodyGeo, mat), new THREE.Mesh(headGeo, mat), new THREE.Mesh(tailGeo, mat));
+    const wings = [1, -1].map((s) => { const w = new THREE.Mesh(wingIn, mat), tip = new THREE.Mesh(wingOut, mat); tip.position.z = 0.27; w.add(tip); w.scale.z = s; w.userData.tip = tip; b.add(w); return w; });
+    b.scale.setScalar(L.size * (0.85 + Math.random() * 0.3));
+    const home = new V3(-row * (2.2 + Math.random()) * L.size, (Math.random() - 0.5) * 1.6 * L.size, sgn * row * (1.7 + Math.random() * 0.8) * L.size);
+    b.position.copy(home); root.add(b); birds.push({ b, wings, home, ph: Math.random() * 6.28, rate: (STYLE === 'wooden' ? 2.4 : 3.3) + Math.random() * 1.2, drift: Math.random() * 6.28 });
+  }
+  scene.add(root); flock = { root, birds, dir, sp, called: false, far: L.far };
+}
+function updateBirds(dt) {
+  if (!flock) {
+    if (clock > birdsAt && !query.has('nobirds')) { birdsAt = clock + (wv.rain > 0.5 ? 70 + rand() * 120 : 22 + rand() * 50); if (wv.night < 0.5) sendBirds(); }
+    return;
+  }
+  const f = flock; f.root.position.addScaledVector(f.dir, f.sp * dt);
+  for (const k of f.birds) {
+    k.ph += dt * k.rate * 6.283; k.drift += dt * 0.7;
+    const glide = clamp01(Math.sin(k.drift * 0.6 + k.ph * 0.013) * 2.5 - 1.3), beat = Math.sin(k.ph), lift = (beat * 0.85 + 0.1) * (1 - glide) + 0.16 * glide;   // a few beats, then a short glide
+    const tip = Math.sin(k.ph - 0.9) * 0.55 * (1 - glide);                                            // the wing tips follow a little late
+    for (const w of k.wings) { w.rotation.x = -lift * 0.7; w.userData.tip.rotation.x = -tip; }
+    k.b.position.set(k.home.x + Math.sin(k.drift) * 0.5, k.home.y + Math.sin(k.drift * 1.3) * 0.4 - beat * 0.05 * (1 - glide), k.home.z + Math.cos(k.drift * 0.8) * 0.5);
+  }
+  if (!f.called && f.root.position.distanceTo(camera.position) < 130) { f.called = true; birdCalls(f.birds.length, f.root.position); }
+  if (Math.hypot(f.root.position.x, f.root.position.z) > f.far + 20) { scene.remove(f.root); flock = null; }
+}
+
 const PAINT = { tr_white: '#eceef0', tr_silver: '#a9adb2', tr_blue: '#12305f', tr_red: '#b3161b', tr_window: '#07090b', tr_dark: '#1b1b1d', tr_roof: '#7d8085', tr_light: '#fff6d8', tr_door: '#c9ccd0',
   tr_yellow: '#e0a80f', tr_navy: '#10204f', tr_pnblue: '#134a9c', tr_green: '#0f6b58', tr_pink: '#d9478a', tr_teak: '#7a4a22', tr_garter: '#123f8c', tr_brblue: '#1d3f66', tr_brgrey: '#c2c2ba', tr_tgvblue: '#1b4c96', tr_wheel: '#7a1a14', tr_cream: '#d8d0ae', tr_glass: '#07090b', tr_bogie: '#2c2c2f', tr_steel: '#8d8f92', tr_hole: '#050505', tr_coal: '#0c0c0d', tr_tail: '#300404', tr_lightoff: '#3a3830',
   tr_grille: () => color('#26272a').mul(sin(positionLocal.y.mul(Math.PI / 0.035)).mul(0.35).add(0.65)),            // louvres over the engine room
@@ -515,9 +731,9 @@ function trainMaterial(name) {
   const paint = FLAT_PAINT[name] || (STYLE === 'cartoon' && name.startsWith('tr_c_') ? { red: '#e2452f', blue: '#2f6fe0', green: '#35b06a', orange: '#ff9230', grey: '#aab2bc', white: '#ffffff' }[name.slice(5)] : null) || PAINT[name] || (name.startsWith('tr_c_') ? PAINT.tr_c_grey : '#888888');
   const shadeHere = band(trainLight.mul(vertexColor().r.mul(0.85).add(0.15)));
   let lit = (typeof paint === 'function' ? paint() : color(paint)).mul(shadeHere);
-  if (name === 'tr_window' && !S.flat) {                    // the saloon lights are on: a warm glow, broken up by seat backs and brighter toward the ceiling
-    const seats = smoothstep(-0.2, 0.2, sin(positionLocal.x.mul(Math.PI / 0.46))).mul(0.45).add(0.55);
-    lit = lit.add(color('#ffcf8a').mul(seats).mul(0.02));
+  if (name === 'tr_window') {                    // the saloon lights are on: a warm glow, broken up by seat backs and brighter toward the ceiling
+    const seats = smoothstep(-0.2, 0.2, sin(positionLocal.x.mul(Math.PI / 0.46))).mul(0.3).add(0.7);
+    lit = lit.add(color('#ffcf8a').mul(seats).mul(uWin));
   }
   if (name === 'tr_door' || name === 'tr_doorglass') {      // sliding doors: the leaves part to show the lit vestibule, on the platform side only
     const open = mix(doorOpen[0], doorOpen[1], step(0, P.z)).mul(step(TZ, abs(P.z))), u = uv().x, kind = uv().y;
@@ -567,7 +783,8 @@ function buildTrain(key) {
     }
     if ((i === 0 || i === spec.consist.length - 1) && (part === 'head' || part === 'loco')) {
       const nose = spec.noses?.[part] ?? 2, hx = lens[i] / 2 - nose * 0.16 + 0.3;
-      if (!S.flat) for (const z of [-0.62, 0.62]) { const s = i === 0 ? glow('#fff0c8', 2.4, 0.9) : glow('#ff2010', 1.3, 0.7); s.position.set(hx, 1.22, z); car.add(s); }
+      if (STYLE !== 'wooden') for (const z of [-0.62, 0.62]) { const s = i === 0 ? glow('#fff0c8', 2.4, 1, headGlow) : glow('#ff2010', 1.3, 0.7, S.flat ? headGlow : null); s.position.set(hx, 1.22, z); car.add(s); }
+      if (i === 0 && STYLE !== 'wooden') { const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(hx + 20.5, 0.07, 0); beam.renderOrder = 4; car.add(beam); }
     }
     if (i === spec.consist.length - 1) swapMaterial(car, 'tr_light', 'tr_tail'); else if (i > 0) swapMaterial(car, 'tr_light', 'tr_lightoff');   // white at the front, red at the back
     for (const [ax, r, name] of spec.axles[part] || []) {   // wheelsets are separate so they can turn
@@ -628,13 +845,14 @@ function where(p, t) {                                      // -> { x: distance 
   }
   return { x, v: 0, phase: 'gone' };
 }
-let lastRandom = null;
+let lastRandom = null, bag = [];
 async function sendTrain(key = $('train').value) {
   const free = [0, 1].filter((i) => !runs[i]);
   if (!free.length) return;
-  if (key === 'random') {                                    // any train except the one that just ran
-    const pool = Object.keys(TRAINS).filter((k) => k !== lastRandom); key = lastRandom = pool[Math.floor(rand() * pool.length)];
-    showFacts(key);
+  if (key === 'random') {                                    // shuffled like a pack of cards: every train runs once before any runs again
+    if (!bag.length) { bag = Object.keys(TRAINS); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } if (bag[bag.length - 1] === lastRandom) bag.reverse(); }
+    key = lastRandom = bag.pop();
+    if (!saver) showFacts(key);
   }
   const want = Number(query.get('track')), track = free.includes(want) && query.has('track') ? want : free[Math.floor(rand() * free.length)];
   runs[track] = { loading: true };
@@ -700,6 +918,91 @@ function noiseBuffer(ctx, seconds, kind) {
   }
   return buf;
 }
+/* ---------------------------------------------------------------- the soundscape behind the trains
+   One layer for each weather, cross-faded with it. Sunny: a light wind, leaves, and several birds that each sing their own kind of
+   phrase from their own place. Night: crickets chirping in turn, an owl now and then, quieter air. Rain: three bands of rain noise
+   (hiss, body, and the drumming on the canopy roofs), drips, and thunder after each flash of lightning. The wooden set is indoors,
+   so its weather is heard through the window, with a clock ticking in the room. */
+function makeAmbience(ctx, master, verb, bufs) {
+  const indoor = STYLE === 'wooden', now = () => ctx.currentTime, R = Math.random;
+  const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+  const filter = (type, f, q, to) => { const k = ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; k.Q.value = q; k.connect(to); return k; };
+  const loop = (buf, to, rate = 1) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, R() * buf.duration); return s; };
+  const lfo = (hz, depth, param) => { const o = ctx.createOscillator(); o.frequency.value = hz; o.connect(gain(depth, param)); o.start(); };
+  const outside = indoor ? filter('lowpass', 850, 0.5, gain(1.7, master)) : gain(2.2, master);       // from beyond the window everything arrives dulled
+  const L = {}; for (const n of ['sunny', 'night', 'rain']) { L[n] = gain(0, outside); L[n].connect(gain(indoor ? 0.1 : 0.4, verb)); }
+  const place = (to, width = 0.85, level = 1) => { const p = ctx.createStereoPanner(); p.pan.value = (R() * 2 - 1) * width; p.connect(gain(level, to)); return p; };
+  // --- beds
+  const wind = filter('bandpass', 320, 0.8, gain(0.034, L.sunny)); loop(bufs.pink, wind, 0.7); lfo(0.13, 70, wind.frequency);
+  const leaves = gain(0.007, L.sunny); loop(bufs.pink, filter('highpass', 2600, 0.5, leaves), 1.1); lfo(0.083, 0.005, leaves.gain); lfo(0.21, 0.002, leaves.gain);
+  loop(bufs.brown, filter('lowpass', 110, 0.6, gain(0.05, L.sunny)), 0.8);                          // the town, a long way off
+  const air = filter('bandpass', 230, 0.7, gain(0.024, L.night)); loop(bufs.pink, air, 0.6); lfo(0.07, 50, air.frequency);
+  { const g = gain(0.0022, place(L.night, 0.5)); const o = ctx.createOscillator(); o.frequency.value = 3150; o.connect(g); o.start(); lfo(41, 0.0022, g.gain); }   // a far, steady trill of tree crickets
+  const rainBus = gain(1, L.rain); lfo(0.06, 0.16, rainBus.gain); lfo(0.017, 0.12, rainBus.gain);   // the rain eases and comes on again
+  loop(bufs.white, filter('highpass', 3600, 0.5, gain(0.022, rainBus)));
+  loop(bufs.pink, filter('bandpass', 1300, 0.35, gain(0.10, rainBus)), 1.2);
+  const roof = filter('bandpass', 270, 0.5, gain(indoor ? 0.10 : 0.17, rainBus)); loop(bufs.brown, roof, 1.1); lfo(0.11, 40, roof.frequency);
+  // --- single sounds
+  const chirp = (to, t, dur, f0, f1, peak, type = 'sine') => {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(0.012, dur * 0.3)); g.gain.exponentialRampToValueAtTime(peak * 0.03, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + 0.012);
+    o.connect(g); g.connect(to); o.start(t); o.stop(t + dur + 0.03);
+  };
+  const soft = (to, t, dur, f0, f1, peak) => {              // a rounded note: doves and owls
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur); o2.frequency.setValueAtTime(f0 * 2, t); o2.frequency.linearRampToValueAtTime(f1 * 2, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(0.07, dur * 0.35)); g.gain.setValueAtTime(peak, t + dur * 0.6); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(g); o2.connect(gain(0.12, g)); g.connect(to); o.start(t); o2.start(t); o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
+  };
+  const tick = (to, t, f, q, len, peak) => { const s = ctx.createBufferSource(), k = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = bufs.white; k.type = 'bandpass'; k.frequency.value = f; k.Q.value = q;
+    g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); s.connect(k); k.connect(g); g.connect(to); s.start(t, R() * 1.5); s.stop(t + len + 0.01); };
+  const SONGS = {                                           // each returns how long the phrase lasts
+    tit: (to, t, p) => { const n = 2 + Math.floor(R() * 3), f = 4000 + R() * 500; for (let i = 0; i < n; i++) { chirp(to, t + i * 0.36, 0.13, f, f * 0.96, p); chirp(to, t + i * 0.36 + 0.17, 0.14, f * 0.78, f * 0.76, p); } return n * 0.36; },
+    warble: (to, t, p) => { let u = t, f = 2300 + R() * 700; const n = 5 + Math.floor(R() * 5); for (let i = 0; i < n; i++) { const d = 0.07 + R() * 0.12, f1 = Math.min(3600, Math.max(1700, f * (0.8 + R() * 0.45))); chirp(to, u, d, f, f1, p * (0.7 + R() * 0.3)); f = f1 * (0.9 + R() * 0.25); u += d + 0.02 + R() * 0.07; } return u - t; },
+    trill: (to, t, p) => { const n = 8 + Math.floor(R() * 9), f = 4800 + R() * 700; for (let i = 0; i < n; i++) chirp(to, t + i / 17, 0.032, f, f * 0.72, p * 0.8 * Math.min(1, 0.4 + i / 4)); return n / 17; },
+    cheep: (to, t, p) => { const n = 1 + Math.floor(R() * 3); for (let i = 0; i < n; i++) { chirp(to, t + i * 0.24, 0.05, 2900, 4100, p); chirp(to, t + i * 0.24 + 0.05, 0.07, 4100, 2700, p); } return n * 0.24; },
+    dove: (to, t, p) => { soft(to, t, 0.3, 470, 455, p * 1.5); soft(to, t + 0.42, 0.62, 500, 455, p * 1.8); soft(to, t + 1.2, 0.3, 465, 445, p * 1.4); return 1.6; },
+  };
+  const LEVEL = { sunny: 1, night: 1.7, rain: 0.62 };
+  const singers = ['warble', 'tit', 'trill', 'cheep', 'warble', 'dove', 'cheep', 'tit'].map((kind) => ({ kind, to: place(L.sunny, 0.9, 0.35 + R() * 0.65), at: 1 + R() * 8, rest: kind === 'dove' ? 9 : 3 }));
+  const crickets = [4300, 4620, 4960, 4450].map((f, i) => { const g = gain(0, place(L.night, 0.9, 0.5 + R() * 0.5)); const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(); return { g, at: 0.5 + i, period: 0.5 + R() * 0.22, until: 8 + R() * 10 }; });
+  const owlTo = place(L.night, 0.6, 1); let owlAt = 9 + R() * 14, dripAt = 0, tapAt = 0, tockAt = 0, tock = 0, started = now();
+  const room = gain(1, master);
+  return {
+    L,
+    update(w) {                                              // w: how much of each weather is showing
+      const t = now(), el = t - started;
+      for (const n in L) L[n].gain.setTargetAtTime(w[n] * LEVEL[n], t, 0.6);
+      if (w.sunny > 0.05) for (const s of singers) if (el > s.at) { const len = SONGS[s.kind](s.to, t + 0.05, 0.02 + R() * 0.014); s.at = el + len + s.rest * (0.5 + R() * 1.6) + (R() < 0.25 ? 6 + R() * 10 : 0); }
+      if (w.night > 0.05) {
+        for (const c of crickets) {
+          while (c.at < el + 0.5) {                          // three quick pulses make one chirp
+            if (c.at > c.until) { c.at += 2 + R() * 7; c.until = c.at + 6 + R() * 16; continue; }
+            let u = started + c.at; if (u > t) for (let j = 0; j < 3; j++) { c.g.gain.setValueAtTime(0, u); c.g.gain.linearRampToValueAtTime(0.011, u + 0.006); c.g.gain.linearRampToValueAtTime(0, u + 0.021); u += 0.034; }
+            c.at += c.period * (0.97 + R() * 0.06);
+          }
+        }
+        if (el > owlAt) { owlAt = el + 26 + R() * 55; const f = 330 + R() * 30, u = t + 0.1; soft(owlTo, u, 0.34, f, f * 0.96, 0.045); soft(owlTo, u + 0.62, 0.17, f, f * 0.97, 0.04); soft(owlTo, u + 0.86, 0.36, f * 1.02, f * 0.95, 0.045); soft(owlTo, u + 1.55, 0.7, f, f * 0.9, 0.045); }
+      }
+      if (w.rain > 0.05) {
+        if (el > dripAt) { dripAt = el + 0.08 + R() * 0.32; const f = 1100 + R() * 1700; chirp(place(L.rain, 0.9, 0.4 + R() * 0.6), t + 0.02, 0.04 + R() * 0.05, f, f * 0.68, 0.007 + R() * 0.012); }
+        if (el > tapAt) { tapAt = el + 0.03 + R() * 0.16; tick(indoor ? gain(0.6 * w.rain, room) : place(L.rain, 0.9, 0.5), t + 0.02, 2200 + R() * 3200, 2.5, 0.012 + R() * 0.02, 0.012 + R() * 0.02); }
+      }
+      if (indoor && el > tockAt) { tockAt = Math.floor(el) + 1; tock ^= 1; tick(room, started + tockAt, tock ? 2500 : 1900, 5, 0.03, 0.03); }   // the clock on the wall
+    },
+    thunder(delay) {
+      const t = now() + delay, len = 6 + R() * 4, near = 1 - delay / 4.5, s = ctx.createBufferSource(), k = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = bufs.brown; s.loop = true; s.playbackRate.value = 0.55 + R() * 0.2; k.type = 'lowpass'; k.frequency.setValueAtTime(500 + 900 * near, t); k.frequency.exponentialRampToValueAtTime(70, t + len * 0.8);
+      const peak = 0.35 + 0.45 * near; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.12);
+      for (let u = 0.5; u < len; u += 0.3 + R() * 0.5) g.gain.linearRampToValueAtTime(peak * Math.exp(-u / (len * 0.36)) * (0.45 + R() * 0.75), t + u);   // it rolls: swelling and falling as it dies away
+      g.gain.linearRampToValueAtTime(0, t + len + 0.5);
+      s.connect(k); k.connect(g); g.connect(L.rain); s.start(t, R() * 5); s.stop(t + len + 0.6);
+      if (near > 0.5) for (let i = 0; i < 5; i++) tick(L.rain, t + i * 0.035 + R() * 0.02, 900 + R() * 1400, 0.7, 0.18, 0.07 * near);                    // a close strike cracks first
+    },
+    calls(n, pan) { const to = ctx.createStereoPanner(); to.pan.value = pan; to.connect(gain(0.8, L.sunny)); let t = now() + 0.1; for (let i = 0; i < Math.min(6, n + 1); i++) { chirp(to, t, 0.05, 3100, 4300, 0.02); chirp(to, t + 0.05, 0.06, 4300, 2900, 0.02); t += 0.16 + R() * 0.5; } },
+  };
+}
+function thunder(delay) { if (sound.ctx && sound.on && sound.amb) sound.amb.thunder(delay); }
+function birdCalls(n, pos) { if (sound.ctx && sound.on && sound.amb) { camRight.setFromMatrixColumn(camera.matrixWorld, 0); sound.amb.calls(n, Math.max(-0.8, Math.min(0.8, pos.clone().sub(camera.position).dot(camRight) / 80))); } }
 function initSound() {
   if (sound.ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -715,8 +1018,7 @@ function initSound() {
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < d.length; i++) { lp += ((Math.random() * 2 - 1) - lp) * 0.22; d[i] = lp * Math.pow(1 - i / d.length, 3); } }
   const verb = sound.verb = ctx.createConvolver(); verb.buffer = ir; verb.connect(gain(0.22, master));
   const brown = noiseBuffer(ctx, 7, 'brown'), pink = noiseBuffer(ctx, 6, 'pink'); sound.white = noiseBuffer(ctx, 2, 'white');
-  const wind = gain(0.035, master), band = filter('bandpass', 320, 0.8, wind); loop(pink, band, 0.7);   // a little evening air
-  osc('sine', 0.13, gain(70, band.frequency));
+  sound.amb = makeAmbience(ctx, master, verb, { brown, pink, white: sound.white });
   sound.voices = [0, 1].map(() => {
     const pan = ctx.createStereoPanner(); pan.connect(master);
     const bus = gain(0, pan); bus.connect(verb);
@@ -786,6 +1088,7 @@ const camRight = new V3(), nearPt = new V3();
 function updateSound(dt) {
   if (!sound.ctx) return;
   const ctx = sound.ctx, t = ctx.currentTime, set = (p, val, tc = 0.12) => p.setTargetAtTime(val, t, tc);
+  if (sound.on) sound.amb.update(wv);
   camRight.setFromMatrixColumn(camera.matrixWorld, 0);
   sound.voices.forEach((v, i) => {
     const r = runs[i];
@@ -857,7 +1160,7 @@ $('mode').addEventListener('click', (e) => {
 });
 for (const [key, st] of Object.entries(STYLES)) {             // changing the look reloads the page with that style's baked assets
   const b = document.createElement('button'); b.type = 'button'; b.textContent = st.label; b.setAttribute('aria-pressed', String(key === STYLE));
-  b.addEventListener('click', () => { if (key === STYLE) return; const q = new URLSearchParams(location.search); q.set('style', key); if ($('train').value !== 'random') q.set('train', $('train').value); location.search = q.toString(); });
+  b.addEventListener('click', () => { if (key === STYLE) return; const q = new URLSearchParams(location.search); q.set('style', key); if (weatherAuto) q.set('weather', 'auto'); else if (weatherPicked) q.set('weather', trans ? trans.to : weather); else q.delete('weather'); if ($('train').value !== 'random') q.set('train', $('train').value); location.search = q.toString(); });
   $('style').append(b);
 }
 function setPanel(open, remember = true) {                  // the controls fold away to a small bar, so a phone screen can show the trains
@@ -906,29 +1209,115 @@ function updateAuto(dt) {                                   // with Auto on, a n
   if (!auto || clock < autoAt || runs.every(Boolean)) return;
   autoAt = clock + 5 + rand() * 11; sendTrain();
 }
+/* ---------------------------------------------------------------- weather controls */
+const WLABEL = { sunny: 'Sunny', night: 'Night', rain: 'Rain' };
+let weatherAuto = false, weatherAt = 0, weatherPicked = WEATHERS.includes(query.get('weather'));
+for (const w of WEATHERS.length > 1 ? [...WEATHERS, 'auto'] : []) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.w = w; b.textContent = WLABEL[w] || 'Changing'; if (w === 'auto') b.title = 'Let the weather change by itself every few minutes';
+  b.addEventListener('click', () => { if (w === 'auto') setWeatherAuto(!weatherAuto); else { weatherPicked = true; setWeatherAuto(false); setWeather(w); } });
+  $('weather').append(b);
+}
+$('weather').hidden = WEATHERS.length < 2;
+function showWeather(w = trans ? trans.to : weather) { for (const b of $('weather').children) b.setAttribute('aria-pressed', String(b.dataset.w === 'auto' ? weatherAuto : b.dataset.w === w)); }
+function setWeatherAuto(on) { weatherAuto = on && WEATHERS.length > 1; weatherAt = clock + 50 + rand() * 40; showWeather(); }
+function updateWeatherAuto() {                              // with Changing on, the weather moves on every few minutes, slowly
+  if (!weatherAuto || trans || clock < weatherAt) return;
+  const others = WEATHERS.filter((w) => w !== weather); weatherAt = clock + 120 + rand() * 120; setWeather(others[Math.floor(rand() * others.length)], 16);
+}
+showWeather();
+
+/* ---------------------------------------------------------------- screen saver
+   The controls go away; trains of every kind keep coming, the camera moves from one slow shot to the next and now and then follows
+   a train, and the weather changes. A click, a tap or any key ends it. */
+const SHOTS = STYLE === 'wooden' ? [
+  { a: [30, 10, 40, -4, 2, 0], b: [14, 8, 32, -4, 2, 0], fov: 38 }, { a: [-46, 14, 44, 6, 2, 0], b: [-30, 11, 38, 4, 2, 0], fov: 38 },
+  { a: [0, 64, 78, 0, 0, 0], b: [12, 56, 70, 0, 0, 0], fov: 34 }, { a: [-58, 4.6, 14, 0, 2.4, 2.4], b: [-50, 4.6, 16, 0, 2.4, 2.4], fov: 30 },
+] : [
+  { a: [52, 11, 46, -4, 3.4, 0], b: [40, 8.5, 38, -8, 3.2, 0], fov: 38 }, { a: [-74, 27, 72, 0, 3, 0], b: [-48, 22, 64, -4, 3, 0], fov: 36 },
+  { a: [12, PLAT_Y + 1.65, 8.6, -30, PLAT_Y + 1.2, 2.8], b: [12, PLAT_Y + 1.65, 8.6, -14, PLAT_Y + 1.2, 2.8], fov: 46 }, { a: [38.3, PLAT_Y + 8.15, 1.1, -40, 2.6, 0.6], b: [38.3, PLAT_Y + 8.15, 1.1, -40, 2.6, -0.8], fov: 42 },
+  { a: [-118, 1.7, 9.5, -40, 3.0, 2.2], b: [-116, 1.9, 9.9, -40, 3.0, 2.2], fov: 20 }, { a: [150, 9, 30, 60, 3, 0], b: [136, 7, 26, 56, 3, 0], fov: 30 },
+];
+let saver = null;
+const lookAt = new V3();
+function applyShot(shot) { if (!saver) return; saver.shot = shot; saver.t = 0; camera.fov = shot.fov ?? (shot.ride ? 55 : 34); camera.updateProjectionMatrix(); }
+function nextShot(cut = true) {
+  const moving = runs.find((r) => r && r.w && r.w.v > 4 && Math.abs(r.x) < 240 && r.w.phase !== 'gone'), pick = rand();
+  let shot;
+  if (moving && pick < 0.3) shot = { chase: moving, T: 12 + rand() * 8 };
+  else if (moving && pick < 0.42 && STYLE !== 'wooden') shot = { ride: true, T: 11 + rand() * 5 };
+  else { let i; do i = Math.floor(rand() * SHOTS.length); while (i === saver.last); saver.last = i; shot = { ...SHOTS[i], T: 18 + rand() * 12 }; }
+  saver.cutting = true;
+  if (!cut) { applyShot(shot); saver.cutting = false; return; }
+  $('fade').classList.add('on'); setTimeout(() => { applyShot(shot); if (saver) saver.cutting = false; $('fade').classList.remove('on'); }, 460);
+}
+function updateSaver(dt) {
+  const s = saver.shot; saver.t += dt;
+  if (!saver.cutting && (saver.t > s.T || (s.chase && !runs.includes(s.chase)) || (s.ride && !runs.some((r) => r && r.w)))) nextShot();
+  if (s.ride) return rideCamera();
+  if (s.chase) {
+    const r = s.chase, head = r.x + r.dir * r.group.userData.length / 2, wood = STYLE === 'wooden';
+    camera.position.set(head + r.dir * (wood ? 14 : 24), wood ? 6 : 4.8, wood ? 17 : 18.5); lookAt.set(head - r.dir * 12, 2.8, r.group.position.z);
+  } else {
+    const u = clamp01(saver.t / s.T), k = u * u * (3 - 2 * u);
+    camera.position.set(s.a[0] + (s.b[0] - s.a[0]) * k, s.a[1] + (s.b[1] - s.a[1]) * k, s.a[2] + (s.b[2] - s.a[2]) * k); lookAt.set(s.a[3] + (s.b[3] - s.a[3]) * k, s.a[4] + (s.b[4] - s.a[4]) * k, s.a[5] + (s.b[5] - s.a[5]) * k);
+  }
+  camera.lookAt(lookAt);
+}
+let hintTimer = 0;
+function hint() { $('saver-hint').classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('saver-hint').classList.remove('on'), 3500); }
+function setModeUI(m) { mode = m; for (const o of $('mode').children) o.setAttribute('aria-pressed', String(o.dataset.mode === m)); }
+function setSaver(on, fullscreen = true) {
+  if (on === !!saver) return;
+  document.body.classList.toggle('saver', on);
+  if (on) {
+    saver = { was: { auto, mode, train: $('train').value, view, weatherAuto }, last: -1, since: performance.now(), fs: false };
+    setAuto(true); setModeUI('random'); $('train').value = 'random'; if (!weatherPicked) setWeatherAuto(true);
+    controls.enabled = false; nextShot(false); hint();
+    if (fullscreen && stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (saver) saver.lock = l; else l.release(); }).catch(() => {});   // keep the screen awake
+  } else {
+    const s = saver; saver = null; if (s.lock) s.lock.release().catch(() => {});
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    $('saver-hint').classList.remove('on'); $('fade').classList.remove('on');
+    setAuto(s.was.auto); setModeUI(s.was.mode); $('train').value = s.was.train; showFacts(); setWeatherAuto(s.was.weatherAuto); setView(s.was.view === 'ride' ? 'overview' : s.was.view);
+  }
+}
+$('btn-saver').addEventListener('click', () => setSaver(true));
+const leaveSaver = (e) => { if (!saver || performance.now() - saver.since < 700) return; e.preventDefault(); e.stopPropagation(); setSaver(false); };
+window.addEventListener('pointerdown', leaveSaver, true); window.addEventListener('keydown', leaveSaver, true);
+window.addEventListener('pointermove', () => { if (saver && performance.now() - saver.since > 4000) hint(); });
+document.addEventListener('fullscreenchange', () => { if (!saver) return; if (document.fullscreenElement) saver.fs = true; else if (saver.fs) setSaver(false); });
+document.addEventListener('visibilitychange', () => { if (saver && !document.hidden && navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (saver) saver.lock = l; else l.release(); }).catch(() => {}); });
+
 window.addEventListener('keydown', (e) => {
-  if (e.target.closest('select, button, input')) return;
+  if (e.defaultPrevented || e.target.closest('select, button, input') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ') { e.preventDefault(); sendTrain(); }
   const k = ['1', '2', '3', '4', '5'].indexOf(e.key); if (k >= 0) setView(Object.keys(VIEWS)[k]);
+  if (e.key === 'w' && WEATHERS.length > 1) { weatherPicked = true; setWeatherAuto(false); setWeather(WEATHERS[(WEATHERS.indexOf(trans ? trans.to : weather) + 1) % WEATHERS.length]); }
+  if (e.key === 's') setSaver(true);
 });
 
 function tick(dt) {
-  updateTrains(dt); updateSignals(); updateBoard(); updateClock(); updateAuto(dt);
-  if (view === 'ride') rideCamera(); else controls.update();
+  updateTrains(dt); updateSignals(); updateBoard(); updateClock(); updateAuto(dt); updateWeatherAuto(); updateBirds(dt);
+  if (saver) updateSaver(dt); else if (view === 'ride') rideCamera(); else controls.update();
+  updateWeather(dt);
   updateSmoke(dt);
   updateSound(dt);
   renderer.render(scene, camera);
 }
+applyWeather();
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; tick(dt); });
 $('loading').hidden = true;
 if (query.get('mode')) { mode = query.get('mode'); for (const o of $('mode').children) o.setAttribute('aria-pressed', String(o.dataset.mode === mode)); }
 if (VIEWS[query.get('view')]) setView(query.get('view'));
 if (query.has('auto')) setAuto(true);
+if (query.get('weather') === 'auto') setWeatherAuto(true);
 if (TRAINS[query.get('train')]) { $('train').value = query.get('train'); showFacts(); }
 await sendTrain();                                          // greet the visitor with a first arrival
+if (query.has('screensaver')) setSaver(true, false);
 
-window.__scene = { camera, controls, renderer, runs, tick, sendTrain, sound, setSound, manual: () => renderer.setAnimationLoop(null), setMode: (m) => { mode = m; }, setView, setAuto };
+window.__scene = { camera, controls, renderer, runs, tick, sendTrain, sound, setSound, manual: () => renderer.setAnimationLoop(null), setMode: (m) => { mode = m; }, setView, setAuto, setWeather, setSaver, sendBirds, wv, state: () => ({ weather, trans: !!trans, saver: saver && saver.shot, flock: flock && flock.root.position.toArray() }) };
 </script>
 </body>
 </html>

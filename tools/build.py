@@ -14,7 +14,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STYLE = os.environ.get('STYLE', 'realistic')
-OUT = os.path.join(HERE, '..', 'assets', STYLE); os.makedirs(os.path.join(OUT, 'trains'), exist_ok=True)
+OUT = os.path.join(HERE, '..', os.environ.get('ASSETS', 'assets'), STYLE); os.makedirs(os.path.join(OUT, 'trains'), exist_ok=True)
 FINAL = os.environ.get('Q', 'draft') == 'final'
 CARTOON, WOOD = STYLE == 'cartoon', STYLE == 'wooden'
 random.seed(11); rng = np.random.default_rng(11)
@@ -849,8 +849,9 @@ def bake_image(ob, img, passes, samples):
     a = np.array(img.pixels[:], dtype=np.float32).reshape(img.size[1], img.size[0], 4)[::-1, :, :3]
     return a.copy()
 
+flat = nt.nodes.new('ShaderNodeRGB')                                                              # a plain-coloured sky, for overcast, night and the toy room
 if WOOD:                                                                                          # indoors: soft warm room light and a broad beam of daylight, no sky
-    rgb = nt.nodes.new('ShaderNodeRGB'); rgb.outputs[0].default_value = (1.0, 0.90, 0.76, 1); nt.links.new(rgb.outputs[0], bg.inputs[0])
+    flat.outputs[0].default_value = (1.0, 0.90, 0.76, 1); nt.links.new(flat.outputs[0], bg.inputs[0])
     EXPO = 0.36; bg.inputs[1].default_value = EXPO; sun_rgb = np.array([1.0, 0.94, 0.84]) * (1.9 / EXPO)
     sun_ob.data.energy = 1.9; sun_ob.data.color = (1.0, 0.94, 0.84); sun_ob.data.angle = math.radians(7)
 else:
@@ -879,6 +880,35 @@ else:
     cal.hide_render = True
     for o in SCENERY: o.hide_render = KEEP[o.name]
 
+# ----------------------------------------------------------------------------- weather: each one is a complete lighting set-up, baked separately
+WEATHERS = os.environ.get('WEATHERS', 'sunny,night,rain').split(',')
+MOON_EL, MOON_AZ = math.radians(38), math.radians(-58)
+moon_dir = np.array([math.sin(MOON_AZ) * math.cos(MOON_EL), math.sin(MOON_EL), math.cos(MOON_AZ) * math.cos(MOON_EL)])
+pendant = bpy.data.objects.new('Pendant', bpy.data.lights.new('Pendant', 'POINT')); sc.collection.objects.link(pendant)       # the toy room's ceiling lamp, lit at night
+pendant.location = (40, 60, 330); pendant.data.shadow_soft_size = 26; pendant.data.color = (1.0, 0.78, 0.50); pendant.hide_render = True
+if WOOD:
+    WX = {'sunny': dict(world=((1.0, 0.90, 0.76), 0.36), sun=(sun_dir, 1.9, (1.0, 0.94, 0.84), 7.0), lamp=1.0, pendant=0.0),
+          'rain': dict(world=((0.80, 0.87, 0.98), 0.50), sun=None, lamp=0.9, pendant=0.0),                                       # grey daylight from the window, no sunbeam
+          'night': dict(world=((1.0, 0.80, 0.55), 0.012), sun=None, lamp=0.012, pendant=float(os.environ.get('PENDANT', 2.6e6)))}
+else:
+    n_amb, n_moon, r_amb = ((0.05, 0.07, 0.16), 0.36, (0.42, 0.46, 0.52)) if CARTOON else ((0.020, 0.030, 0.058), 0.17, (0.26, 0.28, 0.31))
+    WX = {'sunny': dict(world=None, sun=(sun_dir, sun_e, tuple(float(c) for c in sun_rgb / sun_rgb.max()), 0.9), lamp=1.0, pendant=0.0),
+          'night': dict(world=(n_amb, 1.0), sun=(moon_dir, n_moon / 0.3183, (0.62, 0.74, 1.0), 1.6), lamp=2.5, pendant=0.0),      # moonlight, and the lamps count for much more
+          'rain': dict(world=(r_amb, 1.0), sun=None, lamp=1.5, pendant=0.0)}                                                     # an even grey sky
+NOW = {}
+def lamps_scale(k):
+    for n, (c, e) in EMIT.items(): bmats[n].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = e * k
+def set_weather(w):
+    x = WX[w]; NOW.clear(); NOW.update(x, name=w)
+    if x['world'] is None: nt.links.new(sky.outputs[0], bg.inputs[0]); NOW['bg'] = EXPO
+    else: flat.outputs[0].default_value = (*x['world'][0], 1); nt.links.new(flat.outputs[0], bg.inputs[0]); NOW['bg'] = x['world'][1]
+    bg.inputs[1].default_value = NOW['bg']
+    sun_ob.hide_render = x['sun'] is None
+    if x['sun']:
+        d, e, c, ang = x['sun']; sun_ob.rotation_euler = Vector((d[0], -d[2], d[1])).to_track_quat('Z', 'Y').to_euler(); sun_ob.data.energy = e; sun_ob.data.color = c; sun_ob.data.angle = math.radians(ang)
+    pendant.hide_render = x['pendant'] == 0; pendant.data.energy = x['pendant']
+    lamps_scale(x['lamp'])
+
 # ----------------------------------------------------------------------------- lightmap UVs
 def unwrap(ob, margin):
     activate(ob); ob.data.uv_layers.new(name='UVMap') if not ob.data.uv_layers else None
@@ -904,38 +934,47 @@ def blur(a, sigma):
     return a
 def srgb(a): a = np.clip(a, 0, 1); return np.where(a <= 0.0031308, a * 12.92, 1.055 * np.power(a, 1 / 2.4) - 0.055)
 LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
-def bake_group(name):
+def bake_group(name, w):
     ob = OBJ[name]; res = RES[name]; img = bpy.data.images.new('lm_' + name, res, res, float_buffer=True, alpha=True); t = time.time()
+    suf = '' if w == 'sunny' else '_' + w
     full = bake_image(ob, img, {'DIRECT', 'INDIRECT'}, SPP)
-    bg.inputs[1].default_value = 0.0; lamps_on(False)                                            # sun alone: crisp shadows, almost no noise
-    direct = bake_image(ob, img, {'DIRECT'}, SPP_SUN)
-    bg.inputs[1].default_value = EXPO; lamps_on(True)
+    if NOW['sun']:
+        bg.inputs[1].default_value = 0.0; lamps_scale(0.0); pend = pendant.hide_render; pendant.hide_render = True    # sun or moon alone: crisp shadows, almost no noise
+        direct = bake_image(ob, img, {'DIRECT'}, SPP_SUN)
+        bg.inputs[1].default_value = NOW['bg']; lamps_scale(NOW['lamp']); pendant.hide_render = pend
+    else: direct = np.zeros_like(full)
     soft = np.maximum(full - direct, 0)                                                          # sky light and bounce light: smooth, so filter the noise out of it
     out = direct + blur(soft, 2.2 if FINAL else 1.6)
-    Image.fromarray((srgb(out) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'lm_{name}.jpg'), quality=92, subsampling=0)
-    if name in SUNMAP:
+    Image.fromarray((srgb(out) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'lm_{name}{suf}.jpg'), quality=92, subsampling=0)
+    log('light level', name, w, 'mean', out.mean((0, 1)).round(3), 'p99', np.percentile(out @ LUM, 99).round(3))
+    if name in SUNMAP and w == 'sunny':
         frac = np.clip((direct @ LUM) / np.maximum(out @ LUM, 1e-4), 0, 1)
         Image.fromarray((frac * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'lm_{name}_sun.jpg'), quality=90)
     bpy.data.images.remove(img)
-    log('baked', name, res, f'{time.time() - t:.0f}s')
-for name in RES: bake_group(name)
+    log('baked', name, w, res, f'{time.time() - t:.0f}s')
 
-def bake_vertex(ob, domain, kind='DIFFUSE'):
+def bake_vertex(ob, domain, kind='DIFFUSE', attr='Color'):
     sc.render.bake.target = 'VERTEX_COLORS'; sc.cycles.samples = 192 if FINAL else 48
-    ca = ob.data.color_attributes.new('Color', 'FLOAT_COLOR', domain); ob.data.color_attributes.active_color = ca; ob.data.color_attributes.render_color_index = 0
+    ca = ob.data.color_attributes.new(attr, 'FLOAT_COLOR', domain); ob.data.color_attributes.active_color = ca
     activate(ob)
     if kind == 'AO': bpy.ops.object.bake(type='AO')
     else: bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'})
     col = np.empty(len(ca.data) * 4, dtype=np.float32); ca.data.foreach_get('color', col); col = col.reshape(-1, 4); col[:, 3] = 1
     col[:, :3] = np.clip(col[:, :3], 0, 1); ca.data.foreach_set('color', col.ravel()); return col[:, :3]
-for name in ('detail', 'trees'):
-    t = time.time(); bake_vertex(OBJ[name], 'CORNER' if name == 'detail' else 'POINT'); log('vertex-baked', name, f'{time.time() - t:.0f}s')
-
-# --- light along the tracks, read by the trains as they move
-probe.hide_render = False; t = time.time()
-pc = bake_vertex(probe, 'POINT').reshape(2, 3, len(PX), 4, 3).mean(3); probe.hide_render = True
-pc.astype('<f4').tofile(os.path.join(OUT, 'probes.bin'))
-log('track light probes', pc.shape, f'{time.time() - t:.0f}s', 'open light: up', pc[1, 0, 5].round(3), '+z', pc[1, 1, 5].round(3), '-z', pc[1, 2, 5].round(3))
+VCOL = [n for n in ('detail', 'trees') if n in OBJ]
+for w in WEATHERS:
+    set_weather(w); suf = '' if w == 'sunny' else '_' + w
+    for name in RES: bake_group(name, w)
+    for name in VCOL:                                                                             # small things carry their light on their corners: one set of colours for each weather
+        t = time.time(); c = bake_vertex(OBJ[name], 'CORNER' if name == 'detail' else 'POINT', attr='Color' + suf); log('vertex-baked', name, w, f'{time.time() - t:.0f}s', 'mean', c.mean(0).round(3))
+    # --- light along the tracks, read by the trains as they move
+    probe.hide_render = False; t = time.time()
+    pc = bake_vertex(probe, 'POINT', attr='P' + suf).reshape(2, 3, len(PX), 4, 3).mean(3); probe.hide_render = True
+    pc.astype('<f4').tofile(os.path.join(OUT, f'probes{suf}.bin'))
+    log('track light probes', w, pc.shape, f'{time.time() - t:.0f}s', 'open light: up', pc[1, 0, 5].round(3), '+z', pc[1, 1, 5].round(3), '-z', pc[1, 2, 5].round(3))
+set_weather('sunny')
+for name in VCOL:                                                                                 # the sunny set is exported as COLOR_0, the others after it in this order
+    cas = OBJ[name].data.color_attributes; cas.active_color = cas['Color']; cas.render_color_index = 0
 
 # --- trains: how much sky each point of a car can see (their colour and the light at their position are applied live)
 sc.world.light_settings.distance = 3.0
@@ -947,7 +986,7 @@ def export(objs, path):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.hide_render = False; o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
-                              export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_materials='EXPORT', export_image_format='NONE', export_cameras=False, export_lights=False)
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_materials='EXPORT', export_image_format='NONE', export_cameras=False, export_lights=False)
     log('exported', os.path.basename(path), os.path.getsize(path) // 1024, 'kB')
 export([OBJ[n] for n in OBJ if n not in CAR_GROUPS and n not in WHEEL_GROUPS], os.path.join(OUT, 'station.glb'))
 export([OBJ[n] for n in WHEEL_GROUPS], os.path.join(OUT, 'wheels.glb'))
@@ -955,7 +994,7 @@ for key, t in TRAINS.items():
     for g in t['cars'].values(): OBJ[g].location = (0, 0, 0)
     export([OBJ[g] for g in t['cars'].values()], os.path.join(OUT, 'trains', key + '.glb'))
 sky_info = json.load(open(os.path.join(OUT, 'sky.json'))) if os.path.exists(os.path.join(OUT, 'sky.json')) else {'skyScale': 1.0}
-meta = {'style': STYLE, 'quality': 'final' if FINAL else 'draft', 'sunDirection': [float(x) for x in sun_dir], 'sunColor': [float(c) for c in (sun_rgb * EXPO)], 'skyScale': sky_info['skyScale'],
+meta = {'style': STYLE, 'quality': 'final' if FINAL else 'draft', 'weathers': WEATHERS, 'moonDirection': [float(x) for x in moon_dir], 'canopy': [] if WOOD else [[s * 4.1, s * 11.8, x0 - 0.8, x1 + 0.8] for s, (x0, x1) in CANOPY.items()], 'sunDirection': [float(x) for x in sun_dir], 'sunColor': [float(c) for c in (sun_rgb * EXPO)], 'skyScale': sky_info['skyScale'],
         'groundExtent': [EXT_X, EXT_Z], 'lightmaps': list(RES), 'sunMaps': list(SUNMAP), 'rail': RAIL, 'trackZ': TZ, 'platformY': PLAT_Y, 'platformHalf': PL,
         'probes': {'x0': float(PX[0]), 'x1': float(PX[-1]), 'count': len(PX)},
         'lamps': [[round(float(v), 2) for v in p] for p in LAMPS], 'clock': CLOCK if WOOD else {'centre': [BX, PLAT_Y + 13.6, BZ], 'out': 3.34, 'r': 1.75}, **({'far': 152.0} if WOOD else {}),
