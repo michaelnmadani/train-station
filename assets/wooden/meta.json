@@ -1,0 +1,722 @@
+{
+ "style": "wooden",
+ "quality": "draft",
+ "sunDirection": [
+  0.45026629892373976,
+  0.788010753606722,
+  0.41988011652575735
+ ],
+ "sunColor": [
+  1.9,
+  1.7859999999999996,
+  1.5959999999999996
+ ],
+ "skyScale": 1.0,
+ "groundExtent": [
+  240.0,
+  160.0
+ ],
+ "lightmaps": [
+  "ground",
+  "platform",
+  "canopy",
+  "building",
+  "town"
+ ],
+ "sunMaps": [
+  "ground",
+  "platform"
+ ],
+ "rail": 0.57,
+ "trackZ": 2.4,
+ "platformY": 1.52,
+ "platformHalf": 60.0,
+ "probes": {
+  "x0": -400.0,
+  "x1": 400.0,
+  "count": 401
+ },
+ "lamps": [],
+ "clock": {
+  "centre": [
+   -10.0,
+   13.6,
+   -15.399999999999999
+  ],
+  "out": 3.18,
+  "r": 1.9
+ },
+ "far": 152.0,
+ "signals": [
+  {
+   "x": -82.0,
+   "z": -4.75,
+   "y": 4.85,
+   "track": 0
+  },
+  {
+   "x": -82.0,
+   "z": 4.75,
+   "y": 4.85,
+   "track": 1
+  },
+  {
+   "x": 82.0,
+   "z": -4.75,
+   "y": 4.85,
+   "track": 0
+  },
+  {
+   "x": 82.0,
+   "z": 4.75,
+   "y": 4.85,
+   "track": 1
+  }
+ ],
+ "nameBoards": [],
+ "boards": [],
+ "roofY": 6.119999999999999,
+ "trains": {
+  "acela": {
+   "cars": {
+    "head": "car_acela_head",
+    "mid": "car_acela_mid"
+   },
+   "lengths": {
+    "head": 10.8,
+    "mid": 10.1
+   },
+   "gap": 0.6,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ],
+   "axles": {
+    "head": [
+     [
+      -2.916,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.916,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "mid": [
+     [
+      -2.727,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.727,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "head": 4.1,
+    "mid": 0.0
+   },
+   "smoke": []
+  },
+  "regional": {
+   "cars": {
+    "loco": "car_regional_loco",
+    "coach": "car_regional_coach"
+   },
+   "lengths": {
+    "loco": 10.15,
+    "coach": 12.95
+   },
+   "gap": 0.6,
+   "consist": [
+    "loco",
+    "coach",
+    "coach",
+    "coach"
+   ],
+   "axles": {
+    "loco": [
+     [
+      -2.741,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.741,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "coach": [
+     [
+      -3.497,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.497,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "loco": 1.3,
+    "coach": 0.0
+   },
+   "smoke": []
+  },
+  "indianpacific": {
+   "cars": {
+    "loco": "car_ip_loco",
+    "coach": "car_ip_coach"
+   },
+   "lengths": {
+    "loco": 11.0,
+    "coach": 11.7
+   },
+   "gap": 0.6,
+   "consist": [
+    "loco",
+    "coach",
+    "coach",
+    "coach"
+   ],
+   "axles": {
+    "loco": [
+     [
+      -2.97,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.97,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "coach": [
+     [
+      -3.159,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.159,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "loco": 0.75,
+    "coach": 0.0
+   },
+   "smoke": []
+  },
+  "ausfreight": {
+   "cars": {
+    "loco": "car_freight_loco",
+    "a": "car_freight_a",
+    "b": "car_freight_b",
+    "c": "car_freight_c"
+   },
+   "lengths": {
+    "loco": 11.0,
+    "a": 10.0,
+    "b": 10.0,
+    "c": 10.0
+   },
+   "gap": 0.6,
+   "consist": [
+    "loco",
+    "a",
+    "b",
+    "c",
+    "a"
+   ],
+   "axles": {
+    "loco": [
+     [
+      -2.97,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.97,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "a": [
+     [
+      -2.7,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.7,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "b": [
+     [
+      -2.7,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.7,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "c": [
+     [
+      -2.7,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.7,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "loco": 0.75,
+    "a": 0.0,
+    "b": 0.0,
+    "c": 0.0
+   },
+   "smoke": []
+  },
+  "longdistance": {
+   "cars": {
+    "loco": "car_ld_loco",
+    "coach": "car_ld_coach"
+   },
+   "lengths": {
+    "loco": 10.95,
+    "coach": 12.95
+   },
+   "gap": 0.6,
+   "consist": [
+    "loco",
+    "coach",
+    "coach",
+    "coach"
+   ],
+   "axles": {
+    "loco": [
+     [
+      -2.957,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.957,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "coach": [
+     [
+      -3.497,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.497,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "loco": 1.3,
+    "coach": 0.0
+   },
+   "smoke": []
+  },
+  "e5": {
+   "cars": {
+    "head": "car_e5_head",
+    "mid": "car_e5_mid"
+   },
+   "lengths": {
+    "head": 13.15,
+    "mid": 12.5
+   },
+   "gap": 0.6,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ],
+   "axles": {
+    "head": [
+     [
+      -3.551,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.551,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "mid": [
+     [
+      -3.375,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.375,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "head": 7.5,
+    "mid": 0.0
+   },
+   "smoke": []
+  },
+  "tgv": {
+   "cars": {
+    "head": "car_tgv_head",
+    "mid": "car_tgv_mid"
+   },
+   "lengths": {
+    "head": 11.05,
+    "mid": 9.35
+   },
+   "gap": 0.6,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ],
+   "axles": {
+    "head": [
+     [
+      -2.984,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.984,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "mid": [
+     [
+      -2.525,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.525,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "head": 3.1,
+    "mid": 0.0
+   },
+   "smoke": []
+  },
+  "ice3": {
+   "cars": {
+    "head": "car_ice_head",
+    "mid": "car_ice_mid"
+   },
+   "lengths": {
+    "head": 12.9,
+    "mid": 12.4
+   },
+   "gap": 0.6,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ],
+   "axles": {
+    "head": [
+     [
+      -3.483,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.483,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "mid": [
+     [
+      -3.348,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.348,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "head": 3.6,
+    "mid": 0.0
+   },
+   "smoke": []
+  },
+  "ic125": {
+   "cars": {
+    "head": "car_hst_head",
+    "mid": "car_hst_mid"
+   },
+   "lengths": {
+    "head": 8.9,
+    "mid": 11.5
+   },
+   "gap": 0.6,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ],
+   "axles": {
+    "head": [
+     [
+      -2.403,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.403,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "mid": [
+     [
+      -3.105,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.105,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "head": 2.2,
+    "mid": 0.0
+   },
+   "smoke": []
+  },
+  "fuxing": {
+   "cars": {
+    "head": "car_cr_head",
+    "mid": "car_cr_mid"
+   },
+   "lengths": {
+    "head": 13.6,
+    "mid": 12.5
+   },
+   "gap": 0.6,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ],
+   "axles": {
+    "head": [
+     [
+      -3.672,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.672,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "mid": [
+     [
+      -3.375,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.375,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "head": 4.8,
+    "mid": 0.0
+   },
+   "smoke": []
+  },
+  "tangara": {
+   "cars": {
+    "head": "car_tangara_head",
+    "mid": "car_tangara_mid"
+   },
+   "lengths": {
+    "head": 10.15,
+    "mid": 10.15
+   },
+   "gap": 0.6,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "head",
+    "tail"
+   ],
+   "axles": {
+    "head": [
+     [
+      -2.741,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.741,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "mid": [
+     [
+      -2.741,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.741,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "head": 0.65,
+    "mid": 0.0
+   },
+   "smoke": []
+  },
+  "mallard": {
+   "cars": {
+    "loco": "car_a4_loco",
+    "tender": "car_a4_tender",
+    "coach": "car_a4_coach"
+   },
+   "lengths": {
+    "loco": 7.3,
+    "tender": 3.8,
+    "coach": 9.4
+   },
+   "gap": 0.6,
+   "consist": [
+    "loco",
+    "tender",
+    "coach",
+    "coach",
+    "coach"
+   ],
+   "axles": {
+    "loco": [
+     [
+      -2.19,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      0.0,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.19,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "tender": [
+     [
+      -1.026,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      1.026,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "coach": [
+     [
+      -2.538,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.538,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "loco": 2.6,
+    "tender": 0.0,
+    "coach": 0.0
+   },
+   "smoke": [
+    [
+     0,
+     2.1,
+     4.4
+    ]
+   ]
+  }
+ }
+}
