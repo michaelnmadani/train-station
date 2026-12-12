@@ -1,6 +1,6 @@
 {
  "style": "wooden",
- "quality": "draft",
+ "quality": "final",
  "sunDirection": [
   0.45026629892373976,
   0.788010753606722,
@@ -169,7 +169,7 @@
     ]
    },
    "noses": {
-    "loco": 1.3,
+    "loco": 1.05,
     "coach": 0.0
    },
    "smoke": []
