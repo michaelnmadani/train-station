@@ -1,6 +1,17 @@
 {
  "style": "wooden",
  "quality": "final",
+ "weathers": [
+  "sunny",
+  "night",
+  "rain"
+ ],
+ "moonDirection": [
+  -0.668271019346971,
+  0.6156614753256583,
+  0.4175820787591274
+ ],
+ "canopy": [],
  "sunDirection": [
   0.45026629892373976,
   0.788010753606722,
