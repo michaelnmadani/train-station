@@ -598,7 +598,7 @@ def amfleet(row, x, s):                                                         
     if row == 'band': return 'tr_blue'
     if row == 'stripe': return 'tr_red'
     return 'tr_fluted'
-train('regional', dict(loco=(car('regional_loco', 20.3, nose=2.6, both=True, tip=1.9, power=1.3, cab=(0.12, 0.72), paint=acs64, panto=3.5, kit='electric'), 20.3),
+train('regional', dict(loco=(car('regional_loco', 20.3, nose=2.1, both=True, tip=2.35, power=2.4, cab=(0.05, 0.86), cab_rows=('upper', 'shoulder'), paint=acs64, panto=3.5, kit='electric'), 20.3),
                        coach=(car('regional_coach', 25.9, section=SEC_TUBE, paint=amfleet, windows=(1.75, 1.25), doors=((-12.2, -11.1), (11.1, 12.2))), 25.9)), ['loco'] + ['coach'] * 7, gap=0.35)
 
 # --- Indian Pacific (Sydney to Perth): an NR class diesel and fluted stainless-steel carriages

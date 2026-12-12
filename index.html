@@ -318,6 +318,7 @@ stationGltf.scene.traverse((o) => {
   if (!o.isMesh) return;
   let group = o.name; for (let p = o; p && p !== stationGltf.scene; p = p.parent) group = p.name;
   o.material = stationMaterial(o.material.name, group);
+  if ((query.get('hide') || '').split(',').includes(group)) o.visible = false;   // for inspecting trains: ?hide=detail,canopy
 });
 scene.add(stationGltf.scene);
 
@@ -336,7 +337,7 @@ function panel(tex, w, h, x, y, z, ry, dim = 0.8) {
     g.fillStyle = '#123a7c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f2f0e8'; g.lineWidth = 10; g.strokeRect(14, 14, w - 28, h - 28);
     g.fillStyle = '#f2f0e8'; g.font = '600 118px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(STATION_NAME, w / 2, h / 2 + 6, w - 90);
   });
-  for (const [x, y, z] of meta.nameBoards || []) { panel(name.tex, 3.2, 0.8, x, y, z + 0.056, 0); panel(name.tex, 3.2, 0.8, x, y, z - 0.056, Math.PI); }
+  for (const [x, y, z] of query.has('hide') ? [] : meta.nameBoards || []) { panel(name.tex, 3.2, 0.8, x, y, z + 0.056, 0); panel(name.tex, 3.2, 0.8, x, y, z - 0.056, Math.PI); }
 }
 let boardRows = [['', ''], ['', '']];
 const board = lettering(1024, 340, (g, w, h) => {              // the departure board: amber letters, redrawn when something changes
