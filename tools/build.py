@@ -26,7 +26,7 @@ def mat(name, rgb, rough=0.8, metal=0.0):
     MATS[name] = (len(MATS), rgb, rough, metal); return name
 
 class Group:
-    def __init__(self, name): self.name, self.v, self.f, self.fm, self.fs = name, [], [], [], []
+    def __init__(self, name): self.name, self.v, self.f, self.fm, self.fs, self.fd = name, [], [], [], [], {}   # fd: face index -> (x0, x1, kind) for door faces
     def add(self, verts, faces, m, smooth=False):
         o = len(self.v); self.v.extend(verts)
         for f in faces: self.f.append(tuple(i + o for i in f)); self.fm.append(m); self.fs.append(smooth)
@@ -83,6 +83,7 @@ mat('tr_white', (0.84, 0.85, 0.86), 0.3); mat('tr_silver', (0.60, 0.62, 0.64), 0
 mat('tr_fluted', (0.62, 0.63, 0.65), 0.3); mat('tr_yellow', (0.80, 0.58, 0.04), 0.35); mat('tr_navy', (0.03, 0.06, 0.20), 0.3); mat('tr_pnblue', (0.04, 0.20, 0.50), 0.35)
 mat('tr_green', (0.02, 0.36, 0.30), 0.3); mat('tr_pink', (0.85, 0.25, 0.45), 0.3); mat('tr_teak', (0.36, 0.18, 0.08), 0.4); mat('tr_garter', (0.03, 0.14, 0.42), 0.3); mat('tr_brblue', (0.05, 0.16, 0.32), 0.4)
 mat('tr_brgrey', (0.72, 0.72, 0.68), 0.4); mat('tr_tgvblue', (0.06, 0.20, 0.50), 0.3); mat('tr_wheel', (0.35, 0.05, 0.05), 0.5); mat('tr_cream', (0.82, 0.78, 0.62), 0.4)
+mat('tr_glass', (0.02, 0.025, 0.03), 0.06); mat('tr_doorglass', (0.02, 0.025, 0.03), 0.06); mat('tr_bogie', (0.11, 0.11, 0.12), 0.6); mat('tr_steel', (0.5, 0.5, 0.5), 0.3, 1.0); mat('tr_hole', (0.01, 0.01, 0.01)); mat('tr_grille', (0.06, 0.06, 0.07), 0.6); mat('tr_coal', (0.02, 0.02, 0.02), 0.9)
 mat('tr_window', (0.02, 0.025, 0.03), 0.06); mat('tr_dark', (0.05, 0.05, 0.055), 0.6); mat('tr_roof', (0.36, 0.37, 0.39), 0.5); mat('tr_light', (0.9, 0.9, 0.85), 0.3); mat('tr_door', (0.70, 0.71, 0.73), 0.3)
 
 # ----------------------------------------------------------------------------- layout
@@ -227,9 +228,18 @@ SEC_TUBE = [(0.50, 1.12), (1.00, 1.42), (1.58, 1.56), (1.80, 1.58), (2.52, 1.56)
 SEC_FLAT = [(0.45, 1.38), (1.05, 1.48), (1.60, 1.48), (1.85, 1.48), (2.85, 1.48), (3.38, 1.44), (3.88, 1.10), (4.12, 0.55)]    # classic flat-sided coach
 SEC_DD = [(0.30, 1.30), (0.72, 1.44), (1.55, 1.46), (2.42, 1.46), (3.22, 1.44), (3.70, 1.36), (4.12, 1.02), (4.32, 0.52)]      # double-deck: the 'lower' band is the lower-deck windows
 SEC_SUPER = [(0.35, 1.40), (0.80, 1.52), (1.75, 1.55), (2.85, 1.55), (3.70, 1.55), (4.25, 1.50), (4.70, 1.15), (4.92, 0.60)]   # Amtrak Superliner, taller still
-SEC_A4 = [(0.35, 1.05), (0.90, 1.30), (1.50, 1.36), (1.90, 1.38), (2.60, 1.36), (3.20, 1.22), (3.70, 0.90), (3.95, 0.45)]      # streamlined steam locomotive casing
+SEC_A4 = [(1.12, 1.33), (1.30, 1.37), (1.60, 1.38), (1.95, 1.38), (2.60, 1.36), (3.20, 1.22), (3.70, 0.90), (3.95, 0.45)]      # streamlined steam locomotive casing
 SEC_LOCO = [(0.50, 1.36), (1.20, 1.46), (1.70, 1.46), (2.20, 1.46), (2.95, 1.46), (3.55, 1.42), (3.98, 1.15), (4.18, 0.60)]    # diesel locomotive
-def loft(g, xs, section_at, paint, K):
+def refine(sec):
+    """Twice as many points round a cross-section (smooth curve through the given ones), plus one more to round the roof."""
+    out = []; n = len(sec)
+    for i in range(n - 1):
+        p0, p1, p2, p3 = sec[max(i - 1, 0)], sec[i], sec[i + 1], sec[min(i + 2, n - 1)]
+        out += [p1, tuple((-p0[k] + 9 * p1[k] + 9 * p2[k] - p3[k]) / 16 for k in (0, 1))]
+    (ya, ha), (yb, hb) = sec[-2], sec[-1]
+    return out + [sec[-1], (yb + (yb - ya) * 0.32, hb * 0.5)]
+def row_of(j): return ROWS[min(j // 2, len(ROWS) - 1)]
+def loft(g, xs, section_at, paint, K, door=None):
     """Skin a body through cross-sections at xs. section_at(x) gives the +z side's (y, half) points; paint(row, x) names the material."""
     rings = []
     for x in xs:
@@ -240,24 +250,87 @@ def loft(g, xs, section_at, paint, K):
         xm = (xs[i] + xs[i + 1]) / 2
         for j in range(n):
             j2 = (j + 1) % n
-            row = ROWS[j] if j < K - 1 else 'roof' if j == K - 1 else ROWS[n - 2 - j] if j < n - 1 else 'floor'
-            grp.f.append((o + i * n + j, o + (i + 1) * n + j, o + (i + 1) * n + j2, o + i * n + j2)); grp.fm.append(paint(row, xm)); grp.fs.append(row not in ('floor', 'skirt'))
+            row = row_of(j) if j < K - 1 else 'roof' if j == K - 1 else row_of(n - 2 - j) if j < n - 1 else 'floor'
+            m = paint(row, xm)
+            if door and m in ('tr_door', 'tr_doorglass'): grp.fd[len(grp.f)] = door(xm)
+            grp.f.append((o + i * n + j, o + (i + 1) * n + j, o + (i + 1) * n + j2, o + i * n + j2)); grp.fm.append(m); grp.fs.append(row not in ('floor',))
     for i, flip in ((0, False), (len(xs) - 1, True)):                                              # end caps
         idx = [o + i * n + j for j in range(n)]; grp.f.append(tuple(idx if flip else idx[::-1])); grp.fm.append('tr_dark'); grp.fs.append(False)
+def tube(g, m, c, z0, z1, r_in, r_out, seg=32):
+    """A ring about the z axis through c = (x, y): outer and inner walls and both flat faces."""
+    vs = []
+    for z in (z0, z1):
+        for r in (r_out, r_in):
+            vs += [(c[0] + r * math.cos(2 * math.pi * i / seg), c[1] + r * math.sin(2 * math.pi * i / seg), z) for i in range(seg)]
+    q = lambda a, b: [(a + i, a + (i + 1) % seg, b + (i + 1) % seg, b + i) for i in range(seg)]
+    G(g).add(vs, q(0, 2 * seg) + q(3 * seg, seg), m, True); G(g).add(vs, q(seg, 0) + q(2 * seg, 3 * seg), m)
+
+# --- wheelsets are separate models, so the viewer can turn them. One per kind and radius, shared by every train.
+AXLES = {}                                                                                         # car group -> [(x, radius, wheelset name)]
+def wheelset(kind, r):
+    name = f'wheel_{kind}_{int(round(r * 100))}'
+    if name in GROUPS: return name
+    cyl(name, 'tr_dark', (0, 0, -0.66), (0, 0, 0.66), 0.085, seg=10)                              # axle
+    for s in (-1, 1):
+        zi, zo = sorted((s * 0.655, s * 0.79))
+        if kind == 'disc':
+            cyl(name, 'tr_steel', (0, 0, zi), (0, 0, zo), r, seg=32)                               # tyre: bright where it runs on the rail
+            cyl(name, 'tr_steel', (0, 0, s * 0.655), (0, 0, s * 0.685), r + 0.028, seg=32)         # flange
+            cyl(name, 'tr_bogie', (0, 0, s * 0.78), (0, 0, s * 0.80), r * 0.86, seg=32)            # wheel face
+            cyl(name, 'tr_steel', (0, 0, s * 0.79), (0, 0, s * 0.815), r * 0.34, seg=16)           # hub
+            for k in range(4): a = k * math.pi / 2 + 0.4; cyl(name, 'tr_hole', (r * 0.6 * math.cos(a), r * 0.6 * math.sin(a), s * 0.79), (r * 0.6 * math.cos(a), r * 0.6 * math.sin(a), s * 0.806), r * 0.13, seg=10)
+        else:                                                                                      # spoked, for the steam locomotive
+            tube(name, 'tr_steel', (0, 0), zi, zo, r - 0.07, r); tube(name, 'tr_wheel', (0, 0), zi + 0.01, zo + 0.012, r * 0.80, r - 0.06)
+            cyl(name, 'tr_steel', (0, 0, s * 0.655), (0, 0, s * 0.685), r + 0.028, seg=32)
+            cyl(name, 'tr_wheel', (0, 0, zi), (0, 0, zo + 0.03), max(0.13, r * 0.2), seg=16)
+            n = 18 if r > 0.9 else 10
+            for k in range(n): a = 2 * math.pi * k / n; box(name, 'tr_wheel', (r * 0.5 * math.cos(a), r * 0.5 * math.sin(a), s * 0.73), (r * 0.66, 0.05 if r > 0.9 else 0.045, 0.07), rot=rotz(a))
+            if kind == 'driver':                                                                   # crank pin and its balance weight
+                a = 0.0 if s > 0 else math.pi / 2                                                  # the two sides are a quarter turn apart
+                cyl(name, 'tr_steel', (0.33 * math.cos(a), 0.33 * math.sin(a), s * 0.74), (0.33 * math.cos(a), 0.33 * math.sin(a), s * 0.98), 0.07, seg=10)
+                for da in np.linspace(-0.55, 0.55, 5): b = a + math.pi + da; box(name, 'tr_wheel', (r * 0.70 * math.cos(b), r * 0.70 * math.sin(b), s * 0.735), (r * 0.22, r * 0.2, 0.075), rot=rotz(b))
+    return name
 def bogie(g, x, wheel_r=0.46, axles=2):
-    box(g, 'tr_dark', (x, 0.62, 0), (3.1 if axles == 2 else 4.2, 0.5, 2.3))
-    for dx in ((-1.0, 1.0) if axles == 2 else (-1.6, 0.0, 1.6)):
-        for s in (-1, 1): cyl(g, 'tr_dark', (x + dx, wheel_r, s * 0.66), (x + dx, wheel_r, s * 0.79), wheel_r, seg=18, smooth=True)
-        cyl(g, 'tr_dark', (x + dx, wheel_r, -0.66), (x + dx, wheel_r, 0.66), 0.09, seg=8)
+    dxs = (-1.05, 1.05) if axles == 2 else (-1.75, 0.0, 1.75); L = 3.3 if axles == 2 else 4.9
+    box(g, 'tr_dark', (x, 0.60, 0), (L * 0.5, 0.34, 1.5))                                           # the frame across the middle
+    for s in (-1, 1):
+        box(g, 'tr_bogie', (x, 0.50, s * 1.02), (L, 0.2, 0.13))                                    # side frame
+        for dx in dxs:
+            box(g, 'tr_bogie', (x + dx, wheel_r, s * 1.04), (0.36, 0.32, 0.17)); cyl(g, 'tr_steel', (x + dx, wheel_r, s * 1.12), (x + dx, wheel_r, s * 1.15), 0.09, seg=10)   # axle box and its end cap
+        for dx in ((-0.42, 0.42) if axles == 2 else (-0.88, 0.88)):
+            cyl(g, 'tr_dark', (x + dx, 0.60, s * 0.98), (x + dx, 0.98, s * 0.98), 0.17, seg=12)    # air springs under the body
+        beam(g, 'tr_steel', (x - L * 0.36, 0.56, s * 1.1), (x - L * 0.12, 0.98, s * 1.1), 0.05)    # damper
+    for dx in dxs:
+        box(g, 'tr_dark', (x + dx, wheel_r, 0), (0.5, 0.5, 0.9))                                   # motor or brake gear on the axle
+        AXLES.setdefault(g, []).append((x + dx, wheel_r, wheelset('disc', wheel_r)))
+def underfloor(g, x0, x1, seed):
+    """Equipment boxes of different sizes hung under the floor between the bogies."""
+    r = random.Random(seed); x = x0
+    while x < x1 - 0.7:
+        L = min(r.uniform(0.9, 2.8), x1 - x); h = r.uniform(0.36, 0.60); w = r.choice((2.2, 2.45, 2.6))
+        box(g, r.choice(('tr_dark', 'tr_bogie', 'tr_dark')), (x + L / 2, 0.98 - h / 2, 0), (L - 0.12, h, w))
+        if r.random() < 0.35: cyl(g, 'tr_bogie', (x + 0.15, 0.62, w / 2 - 0.2), (x + L - 0.2, 0.62, w / 2 - 0.2), 0.16, seg=10)   # an air tank along one side
+        x += L
+def roofkit(g, kit, lo, hi, top):
+    if kit == 'coach':
+        for cx in (lo + (hi - lo) * 0.24, lo + (hi - lo) * 0.76):
+            box(g, 'tr_roof', (cx, top + 0.05, 0), (3.4, 0.2, 1.5)); box(g, 'tr_grille', (cx, top + 0.16, 0), (2.6, 0.03, 1.1))      # air-conditioning unit and its intake
+    elif kit == 'diesel':
+        for cx in np.linspace(lo + (hi - lo) * 0.18, lo + (hi - lo) * 0.52, 3): cyl(g, 'tr_grille', (cx, top - 0.02, 0), (cx, top + 0.06, 0), 0.72, seg=20)   # radiator fans
+        box(g, 'tr_dark', (lo + (hi - lo) * 0.66, top + 0.08, 0), (0.9, 0.22, 0.6))                # exhaust
+        for dz in (-0.35, 0.35): cyl(g, 'tr_steel', (hi - 1.2, top + 0.14, dz), (hi - 0.75, top + 0.14, dz), 0.05, 0.1, seg=10)   # horns
+    elif kit == 'electric':
+        for cx in (lo + (hi - lo) * 0.3, lo + (hi - lo) * 0.7): box(g, 'tr_roof', (cx, top + 0.05, 0), (2.4, 0.2, 1.6))
+        for dz in (-0.5, 0.5): beam(g, 'tr_steel', (lo + (hi - lo) * 0.4, top + 0.2, dz), (lo + (hi - lo) * 0.6, top + 0.2, dz), 0.05)     # roof bus bars
 def pantograph(g, x):
     box(g, 'tr_dark', (x, 4.12, 0), (2.2, 0.12, 1.2))
     beam(g, 'tr_dark', (x - 0.9, 4.15, 0), (x + 0.25, 4.75, 0), 0.07); beam(g, 'tr_dark', (x + 0.25, 4.75, 0), (x - 0.5, WIRE_Y - RAIL - 0.04, 0), 0.06)
     box(g, 'tr_dark', (x - 0.5, WIRE_Y - RAIL - 0.03, 0), (0.18, 0.05, 1.5))
 
-def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, cab=(0.30, 0.58), cab_rows=('upper', 'shoulder', 'crown', 'roof'), paint=None, doors=(), windows=None, panto=None, under=True, axles=2, wheels=None, extra=None):
+def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, cab=(0.30, 0.58), cab_rows=('upper', 'shoulder', 'crown', 'roof'), paint=None, doors=(), windows=None, panto=None, under=True, axles=2, wheels=None, extra=None, kit=None, door='slide', grilles=()):
     """One car, centred on x = 0, front toward +x. nose: length of the tapered front (both: also at the back); tip: height of its point;
     cab: where along the nose the windscreen sits; windows: (pitch, glass width) for separate windows instead of one dark band."""
-    g = 'car_' + name; half = length / 2; x_nose = half - nose; x_tail = -half + nose if both else -half
+    g = 'car_' + name; half = length / 2; section = refine(section); x_nose = half - nose; x_tail = -half + nose if both else -half
     body0 = -half if both else -half + 0.25
     def s_of(x):
         if nose == 0: return 0.0
@@ -271,6 +344,7 @@ def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, 
     lo, hi = (x_tail if both else body0), x_nose
     xs = set(np.round(np.arange(lo, hi + 1e-6, 2.0), 3)) | {round(hi, 3), round(lo, 3)}
     for d0, d1 in doors: xs |= {d0, d1}
+    for g0, g1, _ in grilles: xs |= {g0, g1}
     def glass(x):                                                                                   # is x inside one of the separate windows?
         if not windows: return True
         pitch, wide = windows; span = (hi - lo) - 3.0; n = int(span // pitch); start = (lo + hi) / 2 - n * pitch / 2
@@ -279,27 +353,32 @@ def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, 
         pitch, wide = windows; span = (hi - lo) - 3.0; n = int(span // pitch); start = (lo + hi) / 2 - n * pitch / 2
         for k in range(n): xs |= {round(start + k * pitch + pitch - wide, 3), round(start + (k + 1) * pitch, 3)}
     if nose:
-        xs |= set(np.round(x_nose + nose * np.linspace(0, 0.985, 15), 3))
-        if both: xs |= set(np.round(x_tail - nose * np.linspace(0, 0.985, 15), 3))
+        xs |= set(np.round(x_nose + nose * np.linspace(0, 0.985, 24), 3))
+        if both: xs |= set(np.round(x_tail - nose * np.linspace(0, 0.985, 24), 3))
     xs = sorted(x for x in xs if body0 - 1e-6 <= x <= half)
     def paint_at(row, x):
         s = s_of(x)
-        if s > 0 and cab[0] < s < cab[1] and row in cab_rows: return 'tr_window'
-        if any(d0 < x < d1 for d0, d1 in doors) and row in ('lower', 'stripe', 'window', 'upper'): return 'tr_window' if row == 'window' else 'tr_door'
+        if s > 0 and cab[0] < s < cab[1] and row in cab_rows: return 'tr_glass'
+        if any(d0 < x < d1 for d0, d1 in doors) and row in ('lower', 'stripe', 'window', 'upper'): return 'tr_doorglass' if row == 'window' else 'tr_door' if door != 'slam' else paint('upper', x, s)
+        if any(g0 < x < g1 and row in rows for g0, g1, rows in grilles): return 'tr_grille'
         m = paint(row, x, s)
         return 'tr_window' if m == 'WINDOW' and glass(x) else paint('band', x, s) if m == 'WINDOW' else m
-    loft(g, xs, section_at, paint_at, len(section))
+    def door_tag(x):
+        d0, d1 = next(d for d in doors if d[0] < x < d[1]); return (d0, d1, 0.0 if door == 'slam' else 1.0 if d1 - d0 > 1.25 else 0.5)
+    loft(g, xs, section_at, paint_at, len(section), door_tag)
     if not both: box(g, 'tr_dark', (-half + 0.13, 2.2, 0), (0.26, 3.1, 2.3))                        # gangway bellows at the back
     if not nose: box(g, 'tr_dark', (half - 0.13, 2.2, 0), (0.26, 3.1, 2.3))
     b0 = x_tail + 2.6 if both else -half + 3.3; b1 = x_nose - 2.6 if nose else half - 3.3
     if wheels:                                                                                      # a steam locomotive's own wheel arrangement
         for wx, wr in wheels:
-            for s in (-1, 1): cyl(g, 'tr_wheel', (wx, wr, s * 0.62), (wx, wr, s * 0.79), wr, seg=24, smooth=True)
-            cyl(g, 'tr_dark', (wx, wr, -0.62), (wx, wr, 0.62), 0.1, seg=8)
-        box(g, 'tr_dark', ((wheels[0][0] + wheels[-1][0]) / 2, 0.75, 0), (abs(wheels[-1][0] - wheels[0][0]) + 1.0, 0.5, 1.1))
+            AXLES.setdefault(g, []).append((wx, wr, wheelset('driver' if wr > 0.9 else 'spoke', wr)))
+        box(g, 'tr_dark', ((wheels[0][0] + wheels[-1][0]) / 2, 0.85, 0), (abs(wheels[-1][0] - wheels[0][0]) + 1.0, 0.6, 1.1))
     else:
         for bx in (b0, b1): bogie(g, bx, axles=axles)
-        if under: box(g, 'tr_dark', ((b0 + b1) / 2, 0.66, 0), (max(2.0, b1 - b0 - 5.0), 0.62, 2.5))
+        if under: underfloor(g, b0 + (2.0 if axles == 2 else 2.9), b1 - (2.0 if axles == 2 else 2.9), name)
+        box(g, 'tr_dark', (-half + 0.3, 0.92, 0), (0.7, 0.22, 0.3)); box(g, 'tr_dark', (half - 0.3 - nose * 0.02, 0.92, 0), (0.7, 0.22, 0.3)) if not nose else None   # couplers
+    kit = kit or ('steam' if wheels else 'coach' if not nose and panto is None else None)
+    roofkit(g, kit, lo, hi, section[-1][0])
     if extra: extra(g)
     if panto is not None: pantograph(g, panto)
     if nose:
@@ -309,9 +388,14 @@ def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, 
 def wagon(name, length, loads):
     """A flat container wagon. loads: (x centre, length, material) for each box on it."""
     g = 'car_' + name; half = length / 2
-    box(g, 'tr_dark', (0, 0.98, 0), (length - 0.5, 0.24, 2.5)); box(g, 'tr_dark', (0, 0.72, 0), (length - 6.5, 0.4, 0.7))
+    box(g, 'tr_bogie', (0, 0.98, 0), (length - 0.5, 0.24, 2.5)); box(g, 'tr_dark', (0, 0.72, 0), (length - 6.5, 0.4, 0.7))
+    for e in (-1, 1): box(g, 'tr_dark', (e * (half - 0.1), 0.92, 0), (0.7, 0.22, 0.3)); box(g, 'tr_bogie', (e * (half - 0.3), 1.35, 1.1), (0.06, 0.6, 0.06))   # coupler; handbrake post
     for bx in (-half + 2.4, half - 2.4): bogie(g, bx, wheel_r=0.42)
-    for x, L, m in loads: box(g, m, (x, 1.10 + 1.45, 0), (L, 2.9, 2.44))
+    for x, L, m in loads:
+        box(g, m, (x, 1.10 + 1.45, 0), (L, 2.9, 2.44))
+        for e in (-1, 1):                                                                           # corner posts, and the locking bars of the doors at one end
+            for sz in (-1, 1): box(g, 'tr_bogie', (x + e * (L / 2 - 0.05), 2.55, sz * 1.19), (0.14, 2.92, 0.1))
+        for dz in (-0.7, -0.25, 0.25, 0.7): beam(g, 'tr_steel', (x + L / 2 + 0.03, 1.2, dz), (x + L / 2 + 0.03, 3.9, dz), 0.04)
     return g
 
 TRAINS = {}
@@ -340,7 +424,7 @@ def amfleet(row, x, s):                                                         
     if row == 'band': return 'tr_blue'
     if row == 'stripe': return 'tr_red'
     return 'tr_fluted'
-train('regional', dict(loco=(car('regional_loco', 20.3, nose=2.6, both=True, tip=1.9, power=1.3, cab=(0.12, 0.72), paint=acs64, panto=3.5), 20.3),
+train('regional', dict(loco=(car('regional_loco', 20.3, nose=2.6, both=True, tip=1.9, power=1.3, cab=(0.12, 0.72), paint=acs64, panto=3.5, kit='electric'), 20.3),
                        coach=(car('regional_coach', 25.9, section=SEC_TUBE, paint=amfleet, windows=(1.75, 1.25), doors=((-12.2, -11.1), (11.1, 12.2))), 25.9)), ['loco'] + ['coach'] * 7, gap=0.35)
 
 # --- Indian Pacific (Sydney to Perth): an NR class diesel and fluted stainless-steel carriages
@@ -354,7 +438,7 @@ def ip_car(row, x, s):
     if row == 'window': return 'WINDOW'
     if row in ('roof', 'crown'): return 'tr_silver'
     return 'tr_fluted'
-train('indianpacific', dict(loco=(car('ip_loco', 22.0, section=SEC_LOCO, nose=1.5, tip=2.75, power=4.5, cab=(0.0, 0.93), cab_rows=('upper',), paint=nr_ip, axles=3), 22.0),
+train('indianpacific', dict(loco=(car('ip_loco', 22.0, section=SEC_LOCO, nose=1.5, tip=2.75, power=4.5, cab=(0.0, 0.93), cab_rows=('upper',), paint=nr_ip, axles=3, kit='diesel', grilles=((-8.6, -1.0, ('upper', 'shoulder')), (0.6, 4.8, ('shoulder',)))), 22.0),
                             coach=(car('ip_coach', 23.4, section=SEC_FLAT, paint=ip_car, windows=(2.25, 1.45), doors=((-11.0, -10.1),)), 23.4)), ['loco', 'loco'] + ['coach'] * 7, gap=0.4)
 
 # --- Australian freight: two Pacific National NR class diesels and container wagons
@@ -365,7 +449,7 @@ def nr_pn(row, x, s):                                                           
     return 'tr_yellow' if row == 'stripe' else 'tr_pnblue'
 BOXES = ['tr_c_red', 'tr_c_blue', 'tr_c_green', 'tr_c_orange', 'tr_c_grey', 'tr_c_white']
 for b in BOXES: mat(b, {'red': (0.45, 0.08, 0.06), 'blue': (0.06, 0.16, 0.38), 'green': (0.08, 0.28, 0.14), 'orange': (0.62, 0.25, 0.04), 'grey': (0.4, 0.4, 0.42), 'white': (0.8, 0.8, 0.78)}[b[5:]], 0.5)
-train('ausfreight', dict(loco=(car('freight_loco', 22.0, section=SEC_LOCO, nose=1.5, tip=2.75, power=4.5, cab=(0.0, 0.93), cab_rows=('upper',), paint=nr_pn, axles=3), 22.0),
+train('ausfreight', dict(loco=(car('freight_loco', 22.0, section=SEC_LOCO, nose=1.5, tip=2.75, power=4.5, cab=(0.0, 0.93), cab_rows=('upper',), paint=nr_pn, axles=3, kit='diesel', grilles=((-8.6, -1.0, ('upper', 'shoulder')), (0.6, 4.8, ('shoulder',)))), 22.0),
                          a=(wagon('freight_a', 20.0, [(-3.4, 12.19, 'tr_c_red'), (6.2, 6.06, 'tr_c_grey')]), 20.0),
                          b=(wagon('freight_b', 20.0, [(-6.2, 6.06, 'tr_c_green'), (3.4, 12.19, 'tr_c_blue')]), 20.0),
                          c=(wagon('freight_c', 20.0, [(-6.4, 6.06, 'tr_c_orange'), (0, 6.06, 'tr_c_white'), (6.4, 6.06, 'tr_c_blue')]), 20.0),
@@ -386,7 +470,7 @@ def superliner(row, x, s):
     if row == 'upper': return 'tr_red' if False else 'tr_fluted'
     if row in ('roof', 'crown'): return 'tr_silver'
     return 'tr_fluted'
-train('longdistance', dict(loco=(car('ld_loco', 21.9, section=SEC_LOCO, nose=2.6, tip=1.9, power=1.25, cab=(0.25, 0.8), paint=charger), 21.9),
+train('longdistance', dict(loco=(car('ld_loco', 21.9, section=SEC_LOCO, nose=2.6, tip=1.9, power=1.25, cab=(0.25, 0.8), paint=charger, kit='diesel', grilles=((-8.8, -3.0, ('upper', 'shoulder')), (-1.5, 3.5, ('shoulder',)))), 21.9),
                            coach=(car('ld_coach', 25.9, section=SEC_SUPER, paint=superliner, windows=(2.1, 1.5), doors=((-0.65, 0.65),)), 25.9)), ['loco', 'loco'] + ['coach'] * 7, gap=0.4)
 
 # --- Shinkansen E5 (Japan): jade green over white with a pink stripe, and a 15 m nose
@@ -438,7 +522,7 @@ def mk3(row, x, s):
     if row == 'window': return 'WINDOW'
     if row in ('band', 'upper'): return 'tr_brgrey'
     return 'tr_brblue'
-train('ic125', dict(head=(car('hst_head', 17.8, nose=4.4, tip=1.35, power=1.05, cab=(0.30, 0.78), paint=hst), 17.8),
+train('ic125', dict(head=(car('hst_head', 17.8, nose=4.4, tip=1.35, power=1.05, cab=(0.30, 0.78), paint=hst, kit='diesel', grilles=((-6.4, -2.2, ('window', 'upper')), (-1.2, 1.6, ('upper',)))), 17.8),
                     mid=(car('hst_mid', 23.0, section=SEC_FLAT, paint=mk3, windows=(1.9, 1.35), doors=((-11.0, -10.1), (10.1, 11.0))), 23.0)), ['head'] + ['mid'] * 6 + ['tail'], gap=0.35)
 
 # --- CR400 Fuxing (China): white, a dark window band and a red sweep
@@ -465,23 +549,35 @@ train('tangara', dict(head=(car('tangara_head', 20.3, section=SEC_DD, nose=1.3, 
 # --- LNER A4 "Mallard" (UK): the streamlined steam locomotive, its tender, and teak coaches
 def a4(row, x, s):
     if row == 'floor': return 'tr_dark'
-    if row == 'window' and x < -5.3: return 'tr_window'                                             # cab side windows
+    if row == 'window' and x < -5.3: return 'tr_glass'                                             # cab side windows
     if row in ('roof', 'crown') and s > 0.15: return 'tr_dark'                                       # the black smokebox top of the wedge front
     return 'tr_garter'
 def a4_extra(g):
-    cyl(g, 'tr_dark', (4.2, 3.55, 0), (4.2, 3.95, 0), 0.34, 0.30, seg=16)                           # chimney
-    for s in (-1, 1): box(g, 'tr_dark', (1.2, 1.02, s * 0.86), (5.2, 0.12, 0.08))                    # coupling rods
-    box(g, 'tr_dark', (7.3, 0.95, 0), (0.25, 0.3, 2.3))                                              # buffer beam
+    cyl(g, 'tr_dark', (4.2, 3.55, 0), (4.2, 3.98, 0), 0.34, 0.30, seg=16)                           # chimney
+    cyl(g, 'tr_steel', (-4.6, 3.6, 0.35), (-4.6, 3.95, 0.35), 0.06, seg=8)                          # whistle
+    box(g, 'tr_dark', (7.25, 0.95, 0), (0.25, 0.34, 2.5))                                            # buffer beam
+    for sz in (-1, 1):
+        cyl(g, 'tr_steel', (7.3, 1.0, sz * 0.86), (7.75, 1.0, sz * 0.86), 0.09, seg=10); cyl(g, 'tr_steel', (7.75, 1.0, sz * 0.86), (7.8, 1.0, sz * 0.86), 0.23, seg=16)   # buffers
+        cyl(g, 'tr_garter', (3.9, 1.02, sz * 1.08), (5.1, 1.02, sz * 1.08), 0.30, seg=16)           # cylinders
+        box(g, 'tr_dark', (3.2, 1.02, sz * 1.08), (1.5, 0.07, 0.1))                                  # slide bar
+        box(g, 'tr_dark', (-6.3, 0.75, sz * 1.0), (0.9, 0.08, 0.5))                                  # cab steps
+    box(g, 'tr_cream', (-1.0, 2.55, 0), (2.1, 0.16, 2.78))                                           # nameplate
+def tender_extra(g):
+    box(g, 'tr_coal', (0.6, 3.2, 0), (4.6, 0.3, 1.9)); box(g, 'tr_coal', (1.2, 3.38, 0), (2.8, 0.22, 1.4))
+    box(g, 'tr_dark', (0, 0.85, 0), (7.2, 0.5, 1.1))
+    for sz in (-1, 1): cyl(g, 'tr_steel', (-3.85, 1.0, sz * 0.86), (-4.25, 1.0, sz * 0.86), 0.09, seg=10); cyl(g, 'tr_steel', (-4.25, 1.0, sz * 0.86), (-4.3, 1.0, sz * 0.86), 0.23, seg=16)
 def tender(row, x, s): return 'tr_dark' if row in ('floor', 'roof', 'crown') else 'tr_garter'
+RODS = dict(mallard=dict(part='loco', drivers=[-3.1, -0.9, 1.3], y=1.02, crank=0.33, z=0.92, main=1, crosshead=3.2))
 def teak(row, x, s):
     if row in ('skirt', 'floor'): return 'tr_dark'
     if row in ('roof', 'crown'): return 'tr_brgrey'
     if row == 'window': return 'WINDOW'
     return 'tr_teak'
 train('mallard', dict(loco=(car('a4_loco', 14.6, section=SEC_A4, nose=5.2, tip=1.3, power=1.15, cab=(2, 3), paint=a4, wheels=[(-5.6, 0.56), (-3.1, 1.02), (-0.9, 1.02), (1.3, 1.02), (3.9, 0.48), (5.3, 0.48)], extra=a4_extra), 14.6),
-                      tender=(car('a4_tender', 7.6, section=[(y, h * 0.96) for y, h in SEC_A4[:5]] + [(3.0, 1.30), (3.15, 1.0), (3.2, 0.5)], paint=tender, wheels=[(-2.7, 0.6), (-0.9, 0.6), (0.9, 0.6), (2.7, 0.6)]), 7.6),
-                      coach=(car('a4_coach', 18.8, section=SEC_FLAT, paint=teak, windows=(1.85, 1.3), doors=((-9.0, -8.2), (8.2, 9.0))), 18.8)), ['loco', 'tender'] + ['coach'] * 7, gap=0.3)
+                      tender=(car('a4_tender', 7.6, section=[(y, h * 0.97) for y, h in SEC_A4[:5]] + [(3.0, 1.30), (3.15, 1.0), (3.2, 0.5)], paint=tender, wheels=[(-2.7, 0.6), (-0.9, 0.6), (0.9, 0.6), (2.7, 0.6)], extra=tender_extra), 7.6),
+                      coach=(car('a4_coach', 18.8, section=SEC_FLAT, paint=teak, windows=(1.85, 1.3), doors=((-9.0, -8.2), (8.2, 9.0)), door='slam'), 18.8)), ['loco', 'tender'] + ['coach'] * 7, gap=0.3)
 CAR_GROUPS = [g for t in TRAINS.values() for g in t['cars'].values()]
+WHEEL_GROUPS = [g for g in GROUPS if g.startswith('wheel_')]
 
 # ----------------------------------------------------------------------------- into Blender
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -500,13 +596,22 @@ for g in GROUPS.values():
     me.polygons.foreach_set('material_index', [slot[n] for n in g.fm]); me.polygons.foreach_set('use_smooth', g.fs)
     ob = bpy.data.objects.new(g.name, me); sc.collection.objects.link(ob); OBJ[g.name] = ob
     me.set_sharp_from_angle(angle=math.radians(38))
+    if g.fd: me.uv_layers.new(name='UVMap')
     log('mesh', g.name, len(g.v), 'verts', len(g.f), 'faces')
 def activate(ob):
     bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
 for name in [n for n in OBJ if n != 'ground']:                                                   # closed shells: make every normal point outward
     activate(OBJ[name]); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
 if OBJ['ground'].data.polygons[0].normal.z < 0: OBJ['ground'].data.flip_normals()
+for g in GROUPS.values():                                                                         # door faces: u runs across the door, v says how it opens
+    if not g.fd: continue
+    me = OBJ[g.name].data; uvl = me.uv_layers[0].data
+    for fi, (d0, d1, kind) in g.fd.items():
+        p = me.polygons[fi]
+        for li in p.loop_indices: uvl[li].uv = ((me.vertices[me.loops[li].vertex_index].co.x - d0) / (d1 - d0), kind)
 CARS = [OBJ[g] for g in CAR_GROUPS]
+for n in WHEEL_GROUPS:                                                                             # wheels sit in the shade under the train: one fixed, dim value
+    ob = OBJ[n]; ob.hide_render = True; ca = ob.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', [0.42, 0.42, 0.42, 1.0] * len(ob.data.vertices))
 for i, ob in enumerate(CARS): ob.location = (i * 40.0, -3000.0, 200.0)                            # parked far away and high up, where nothing shades them
 OBJ['wires'].hide_render = True                                                                   # too thin to bake; lit live
 
@@ -648,7 +753,8 @@ def export(objs, path):
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
                               export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_materials='EXPORT', export_image_format='NONE', export_cameras=False, export_lights=False)
     log('exported', os.path.basename(path), os.path.getsize(path) // 1024, 'kB')
-export([OBJ[n] for n in OBJ if n not in CAR_GROUPS], os.path.join(OUT, 'station.glb'))
+export([OBJ[n] for n in OBJ if n not in CAR_GROUPS and n not in WHEEL_GROUPS], os.path.join(OUT, 'station.glb'))
+export([OBJ[n] for n in WHEEL_GROUPS], os.path.join(OUT, 'wheels.glb'))
 for key, t in TRAINS.items():
     for g in t['cars'].values(): OBJ[g].location = (0, 0, 0)
     export([OBJ[g] for g in t['cars'].values()], os.path.join(OUT, 'trains', key + '.glb'))
@@ -656,6 +762,6 @@ sky_info = json.load(open(os.path.join(OUT, 'sky.json')))
 meta = {'style': STYLE, 'quality': 'final' if FINAL else 'draft', 'sunDirection': [float(x) for x in sun_dir], 'sunColor': [float(c) for c in (sun_rgb * EXPO)], 'skyScale': sky_info['skyScale'],
         'groundExtent': [EXT_X, EXT_Z], 'lightmaps': list(RES), 'sunMaps': list(SUNMAP), 'rail': RAIL, 'trackZ': TZ, 'platformY': PLAT_Y, 'platformHalf': PL,
         'probes': {'x0': float(PX[0]), 'x1': float(PX[-1]), 'count': len(PX)},
-        'trains': {k: {'cars': {c: g for c, g in t['cars'].items()}, 'lengths': t['lengths'], 'gap': t['gap'], 'consist': t['consist']} for k, t in TRAINS.items()}}
+        'trains': {k: {'cars': {c: g for c, g in t['cars'].items()}, 'lengths': t['lengths'], 'gap': t['gap'], 'consist': t['consist'], 'axles': {c: [[round(x, 3), r, w] for x, r, w in AXLES.get(g, [])] for c, g in t['cars'].items()}, **({'rods': RODS[k]} if k in RODS else {})} for k, t in TRAINS.items()}}
 json.dump(meta, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1)
 log('done')

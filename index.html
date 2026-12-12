@@ -271,26 +271,42 @@ const trainLight = (() => {
   return side.mul(w.x).add(y.mul(w.y)).add(z.mul(w.z));
 })();
 const PAINT = { tr_white: '#eceef0', tr_silver: '#a9adb2', tr_blue: '#12305f', tr_red: '#b3161b', tr_window: '#07090b', tr_dark: '#1b1b1d', tr_roof: '#7d8085', tr_light: '#fff6d8', tr_door: '#c9ccd0',
-  tr_yellow: '#e0a80f', tr_navy: '#10204f', tr_pnblue: '#134a9c', tr_green: '#0f6b58', tr_pink: '#d9478a', tr_teak: '#7a4a22', tr_garter: '#123f8c', tr_brblue: '#1d3f66', tr_brgrey: '#c2c2ba', tr_tgvblue: '#1b4c96', tr_wheel: '#5a1512', tr_cream: '#d8d0ae',
+  tr_yellow: '#e0a80f', tr_navy: '#10204f', tr_pnblue: '#134a9c', tr_green: '#0f6b58', tr_pink: '#d9478a', tr_teak: '#7a4a22', tr_garter: '#123f8c', tr_brblue: '#1d3f66', tr_brgrey: '#c2c2ba', tr_tgvblue: '#1b4c96', tr_wheel: '#7a1a14', tr_cream: '#d8d0ae', tr_glass: '#07090b', tr_bogie: '#2c2c2f', tr_steel: '#8d8f92', tr_hole: '#050505', tr_coal: '#0c0c0d', tr_tail: '#300404', tr_lightoff: '#3a3830',
+  tr_grille: () => color('#26272a').mul(sin(positionLocal.y.mul(Math.PI / 0.035)).mul(0.35).add(0.65)),            // louvres over the engine room
   tr_fluted: () => color('#b9bdc2').mul(sin(positionLocal.y.mul(Math.PI / 0.045)).mul(0.1).add(0.9)),             // ribbed stainless steel; the ribs belong to the car, so they use its own coordinates
   ...Object.fromEntries(Object.entries({ red: '#9c2a1f', blue: '#1c4a8a', green: '#1f6a3a', orange: '#c8641a', grey: '#8a8d90', white: '#d9d9d4' })
     .map(([k, c]) => ['tr_c_' + k, () => color(c).mul(sin(positionLocal.x.mul(Math.PI / 0.14)).mul(0.09).add(0.91))])),   // corrugated container walls
 };
-const GLOSS = { tr_window: 0.05, tr_dark: 0.7, tr_roof: 0.55, tr_fluted: 0.2, tr_silver: 0.25, tr_teak: 0.3, tr_garter: 0.22, tr_wheel: 0.6 };
+const GLOSS = { tr_glass: 0.05, tr_doorglass: 0.05, tr_steel: 0.3, tr_bogie: 0.7, tr_grille: 0.8, tr_coal: 0.9, tr_hole: 0.9, tr_window: 0.05, tr_dark: 0.7, tr_roof: 0.55, tr_fluted: 0.2, tr_silver: 0.25, tr_teak: 0.3, tr_garter: 0.22, tr_wheel: 0.6 };
 function trainMaterial(name) {
   const key = 'train|' + name;
   if (materials.has(key)) return materials.get(key);
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: GLOSS[name] ?? 0.28 });
   const paint = PAINT[name] || (name.startsWith('tr_c_') ? PAINT.tr_c_grey : '#888888');
-  const lit = (typeof paint === 'function' ? paint() : color(paint)).mul(trainLight).mul(vertexColor().r.mul(0.85).add(0.15));
+  const shadeHere = trainLight.mul(vertexColor().r.mul(0.85).add(0.15));
+  let lit = (typeof paint === 'function' ? paint() : color(paint)).mul(shadeHere);
+  if (name === 'tr_window') {                               // the saloon lights are on: a warm glow, broken up by seat backs and brighter toward the ceiling
+    const seats = smoothstep(-0.2, 0.2, sin(positionLocal.x.mul(Math.PI / 0.46))).mul(0.45).add(0.55);
+    lit = lit.add(color('#ffcf8a').mul(seats).mul(0.02));
+  }
+  if (name === 'tr_door' || name === 'tr_doorglass') {      // sliding doors: the leaves part to show the lit vestibule, on the platform side only
+    const open = mix(doorOpen[0], doorOpen[1], step(0, P.z)).mul(step(TZ, abs(P.z))), u = uv().x, kind = uv().y;
+    const gap = mix(u, abs(u.mul(2).sub(1)), step(0.75, kind)), inside = step(gap, open.mul(0.94)).mul(step(0.25, kind));
+    const seam = name === 'tr_door' ? smoothstep(0.0, 0.035, abs(mix(u.sub(0.03), u.mul(2).sub(1), step(0.75, kind)))).mul(0.5).add(0.5) : float(1);
+    m.roughnessNode = mix(float(GLOSS[name] ?? 0.28), float(1), inside);
+    lit = mix(lit.mul(seam), color('#ffd9a0').mul(0.05).mul(smoothstep(1.9, 3.1, positionLocal.y).mul(2.2).add(0.45)).mul(smoothstep(0.0, 0.5, gap.div(max(open, 0.01))).mul(0.6).add(0.4)), inside);
+  }
   m.colorNode = color('#000000');                           // all diffuse light comes from the bake; the live part is only the sky's reflection in the paint
-  m.emissiveNode = name === 'tr_light' ? color('#fff2c4').mul(3.0) : lit;
+  m.emissiveNode = name === 'tr_light' ? color('#fff2c4').mul(3.0) : name === 'tr_tail' ? color('#ff1808').mul(1.6) : lit;
   materials.set(key, m); return m;
 }
+const doorOpen = [uniform(0), uniform(0)];                 // far track, near track
+let wheelModels = null;
 const carModels = {};                                       // train key -> { head, mid, ... } meshes ready to clone
 async function loadTrain(key) {
   if (carModels[key]) return carModels[key];
-  const gltf = await gltfLoader.loadAsync(`${base}trains/${key}.glb`), spec = meta.trains[key], out = {};
+  if (!wheelModels) wheelModels = gltfLoader.loadAsync(`${base}wheels.glb`).then((g) => { g.scene.traverse((o) => { if (o.isMesh) o.material = trainMaterial(o.material.name); }); return g.scene; });
+  const [gltf, wheelScene] = await Promise.all([gltfLoader.loadAsync(`${base}trains/${key}.glb`), wheelModels]), spec = meta.trains[key], out = { wheelScene };
   for (const [part, objName] of Object.entries(spec.cars)) {
     const node = gltf.scene.getObjectByName(objName);
     node.traverse((o) => { if (o.isMesh) o.material = trainMaterial(o.material.name); });
@@ -298,17 +314,44 @@ async function loadTrain(key) {
   }
   return (carModels[key] = out);
 }
+function swapMaterial(node, from, to) { node.traverse((o) => { if (o.isMesh && o.material === trainMaterial(from)) o.material = trainMaterial(to); }); }
+const rodGeo = new THREE.BoxGeometry(1, 1, 1);
 function buildTrain(key) {
-  const spec = meta.trains[key], parts = carModels[key], g = new THREE.Group();
+  const spec = meta.trains[key], parts = carModels[key], g = new THREE.Group(), wheels = [], rods = [];
   const lens = spec.consist.map((c) => spec.lengths[c === 'tail' ? 'head' : c]);
   const total = lens.reduce((a, b) => a + b, 0) + spec.gap * (lens.length - 1);
   let x = total / 2;
   spec.consist.forEach((c, i) => {
-    const car = parts[c === 'tail' ? 'head' : c].clone(); x -= lens[i] / 2;
+    const part = c === 'tail' ? 'head' : c, car = parts[part].clone(), sign = c === 'tail' ? -1 : 1; x -= lens[i] / 2;
     car.position.set(x, RAIL, 0); if (c === 'tail') car.rotation.y = Math.PI;
+    if (i === spec.consist.length - 1 && part !== 'head' && !/^[a-d]$/.test(part)) {   // a coach at the back carries two red tail lamps
+      for (const z of [-0.95, 0.95]) { const lamp = new THREE.Mesh(rodGeo, trainMaterial('tr_tail')); lamp.scale.set(0.06, 0.16, 0.16); lamp.position.set(-lens[i] / 2 - 0.02, 1.25, z); car.add(lamp); }
+    }
+    if (i === spec.consist.length - 1) swapMaterial(car, 'tr_light', 'tr_tail'); else if (i > 0) swapMaterial(car, 'tr_light', 'tr_lightoff');   // white at the front, red at the back
+    for (const [ax, r, name] of spec.axles[part] || []) {   // wheelsets are separate so they can turn
+      const w = parts.wheelScene.getObjectByName(name).clone(); w.position.set(ax, r, 0); car.add(w); wheels.push({ node: w, r, sign });
+    }
+    if (spec.rods && spec.rods.part === part) {             // steam locomotive: coupling rods join the driving wheels, connecting rods run to the cylinders
+      const R = spec.rods, x0 = R.drivers[0], x1 = R.drivers[R.drivers.length - 1];
+      for (const side of [1, -1]) {
+        const couple = new THREE.Mesh(rodGeo, trainMaterial('tr_steel')), main = new THREE.Mesh(rodGeo, trainMaterial('tr_steel')), cross = new THREE.Mesh(rodGeo, trainMaterial('tr_steel'));
+        couple.scale.set(x1 - x0 + 0.3, 0.13, 0.06); main.scale.set(1, 0.12, 0.06); cross.scale.set(0.34, 0.24, 0.12);
+        car.add(couple, main, cross); rods.push({ R, side, couple, main, cross, x0, x1, len: R.crosshead - R.drivers[R.main] });
+      }
+    }
     g.add(car); x -= lens[i] / 2 + spec.gap;
   });
-  g.userData.length = total; return g;
+  g.userData.length = total; g.userData.wheels = wheels; g.userData.rods = rods; return g;
+}
+function turnWheels(group, dist) {                          // dist: how far the train has travelled
+  for (const w of group.userData.wheels) w.node.rotation.z = -w.sign * dist / w.r;
+  for (const k of group.userData.rods) {
+    const R = k.R, a = -dist / R.y + (k.side > 0 ? 0 : Math.PI / 2), px = R.crank * Math.cos(a), py = R.y + R.crank * Math.sin(a), z = k.side * R.z;
+    k.couple.position.set((k.x0 + k.x1) / 2 + px, py, z + k.side * 0.02);
+    const mx = R.drivers[R.main] + px, hx = mx + Math.sqrt(k.len * k.len - (py - R.y) * (py - R.y));    // the crosshead slides level with the cylinder
+    k.main.position.set((mx + hx) / 2, (py + R.y) / 2, z + k.side * 0.1); k.main.scale.x = Math.hypot(hx - mx, R.y - py); k.main.rotation.z = Math.atan2(R.y - py, hx - mx);
+    k.cross.position.set(hx, R.y, z + k.side * 0.1);
+  }
 }
 
 /* ---------------------------------------------------------------- running trains
@@ -369,11 +412,14 @@ function updateTrains(dt) {
     if (!r || r.loading) { b.min.value.set(0, -100, 0); b.max.value.set(0, -99, 0); return; }
     r.t += dt;
     const w = where(r.plan, r.t), x = r.dir * (w.x - r.plan.D), half = r.group.userData.length / 2, z = r.group.position.z;
-    r.group.position.x = x; r.x = x; r.w = w;
+    r.group.position.x = x; r.x = x; r.w = w; turnWheels(r.group, w.x);
+    let open = 0;
+    if (w.phase === 'dwell') { const dw = r.plan.segs.find((q) => q.dwell), since = r.t - dw.t0, left = dw.t0 + dw.T - r.t; open = Math.min(clamp01((since - 1.0) / 1.3), clamp01((left - 0.9) / 1.3)); }
+    doorOpen[i].value = open * open * (3 - 2 * open);
     trainEvents(r, i, w, x);
     b.min.value.set(x - half + 1.5, RAIL + 0.3, z - 1.45); b.max.value.set(x + half - 1.5, RAIL + 4.0, z + 1.45);
     const name = TRAINS[r.key].name, plat = i === 1 ? 'platform 1' : 'platform 2';
-    if (w.phase === 'gone') { scene.remove(r.group); runs[i] = null; refreshButton(); return; }
+    if (w.phase === 'gone') { doorOpen[i].value = 0; scene.remove(r.group); runs[i] = null; refreshButton(); return; }
     if (Math.abs(x) < FAR - 60) lines.push(w.phase === 'dwell' ? `${name} at ${plat}` : w.phase === 'depart' ? `${name} departing` : r.stops ? `${name} arriving, ${plat}` : `${name} passing, ${Math.round(w.v * 3.6)} km/h`);
     else if (w.phase !== 'depart') lines.push(`${name} approaching`);
   });
