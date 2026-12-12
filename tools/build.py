@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STYLE = os.environ.get('STYLE', 'realistic')
 OUT = os.path.join(HERE, '..', 'assets', STYLE); os.makedirs(os.path.join(OUT, 'trains'), exist_ok=True)
 FINAL = os.environ.get('Q', 'draft') == 'final'
+CARTOON, WOOD = STYLE == 'cartoon', STYLE == 'wooden'
 random.seed(11); rng = np.random.default_rng(11)
 T0 = time.time()
 def log(*a): print(f'[{time.time() - T0:6.1f}s]', *a, flush=True)
@@ -337,6 +338,7 @@ for e in (-1, 1):                                                               
 TREES = []
 def tree(x, z, h):
     cyl('trees', 'trunk', (x, 0, z), (x, h * 0.55, z), 0.22 * h / 9, 0.14 * h / 9, seg=6, cap0=False)
+    if CARTOON: blob('trees', 'leaf', (x, h * 0.72, z), h * 0.36, sy=1.0, seg=12, rings=8); return
     for _ in range(3): blob('trees', 'leaf', (x + rng.uniform(-1, 1) * h * 0.12, h * rng.uniform(0.62, 0.8), z + rng.uniform(-1, 1) * h * 0.12), h * rng.uniform(0.24, 0.33), sy=rng.uniform(0.75, 1.0))
 for _ in range(400):
     if len(TREES) >= 90: break
@@ -717,6 +719,19 @@ def teak(row, x, s):
 train('mallard', dict(loco=(car('a4_loco', 14.6, section=SEC_A4, nose=5.2, tip=1.3, power=1.15, cab=(2, 3), paint=a4, wheels=[(-5.6, 0.56), (-3.1, 1.02), (-0.9, 1.02), (1.3, 1.02), (3.9, 0.48), (5.3, 0.48)], extra=a4_extra), 14.6),
                       tender=(car('a4_tender', 7.6, section=[(y, h * 0.97) for y, h in SEC_A4[:5]] + [(3.0, 1.30), (3.15, 1.0), (3.2, 0.5)], paint=tender, wheels=[(-2.7, 0.6), (-0.9, 0.6), (0.9, 0.6), (2.7, 0.6)], extra=tender_extra), 7.6),
                       coach=(car('a4_coach', 18.8, section=SEC_FLAT, paint=teak, windows=(1.85, 1.3), doors=((-9.0, -8.2), (8.2, 9.0)), door='slam', kit='vents'), 18.8)), ['loco', 'tender'] + ['coach'] * 7, gap=0.3)
+SMOKE = dict(indianpacific=[[0, 2.6, 4.4], [1, 2.6, 4.4]], ausfreight=[[0, 2.6, 4.4], [1, 2.6, 4.4]], longdistance=[[0, 1.9, 4.4], [1, 1.9, 4.4]], ic125=[[0, 0.0, 4.3], [-1, 0.0, 4.3]], mallard=[[0, 4.2, 4.05]])   # [car in the train, x, y]
+CAR_SCALE = {}                                                                                     # car group -> (x, y, wheel) scale applied for the style
+if CARTOON:                                                                                        # cartoon trains: short, tall cars on big wheels. Steam engines keep their length so the driving wheels still fit.
+    for key, t in TRAINS.items():
+        for part, g in t['cars'].items():
+            rigid = any(w.startswith('wheel_driver') or w.startswith('wheel_spoke') for _, _, w in AXLES.get(g, []))
+            fx, fy, fw = (1.0, 1.06, 1.0) if rigid else (0.62, 1.08, 1.25)
+            CAR_SCALE[g] = (fx, fy, fw); grp = GROUPS[g]
+            grp.v = [(x * fx, y * fy, z * 1.04) for x, y, z in grp.v]; grp.fd = {i: (d0 * fx, d1 * fx, k) for i, (d0, d1, k) in grp.fd.items()}
+            AXLES[g] = [(x * fx, r * fw, wheelset(w.split('_')[1], r * fw)) for x, r, w in AXLES.get(g, [])]
+            t['lengths'][part] = round(t['lengths'][part] * fx, 3); NOSES[g[4:]] = NOSES.get(g[4:], 0) * fx
+        for e in SMOKE.get(key, []):
+            g = t['cars'][t['consist'][e[0]] if t['consist'][e[0]] != 'tail' else 'head']; e[1] *= CAR_SCALE[g][0]; e[2] *= CAR_SCALE[g][1]
 CAR_GROUPS = [g for t in TRAINS.values() for g in t['cars'].values()]
 WHEEL_GROUPS = [g for g in GROUPS if g.startswith('wheel_')]
 
@@ -778,7 +793,7 @@ for poly, w in zip(pme.polygons, want * 2):
 pme.update()
 
 # ----------------------------------------------------------------------------- light: physically based sky plus a sun lamp matched to it
-SUN_EL, SUN_AZ = math.radians(float(os.environ.get('SUN_EL', 19))), math.radians(float(os.environ.get('SUN_AZ', 47)))   # azimuth measured from +z (viewer's side) toward +x
+SUN_EL, SUN_AZ = math.radians(float(os.environ.get('SUN_EL', 46 if CARTOON else 19))), math.radians(float(os.environ.get('SUN_AZ', 47)))   # azimuth measured from +z (viewer's side) toward +x
 sun_dir = np.array([math.sin(SUN_AZ) * math.cos(SUN_EL), math.sin(SUN_EL), math.cos(SUN_AZ) * math.cos(SUN_EL)])  # three.js coords, pointing at the sun
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.threads_mode = 'AUTO'
 sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 2; sc.cycles.caustics_reflective = False; sc.cycles.caustics_refractive = False
@@ -788,7 +803,7 @@ nt = world.node_tree; nt.nodes.clear()
 sky = nt.nodes.new('ShaderNodeTexSky'); sky.sky_type = 'MULTIPLE_SCATTERING'; sky.sun_elevation = SUN_EL; sky.sun_disc = True
 bsun = np.array([sun_dir[0], -sun_dir[2], sun_dir[1]])                                           # Blender coords
 sky.sun_rotation = math.atan2(bsun[0], bsun[1])                                                  # sky rotation is measured from +Y toward +X
-sky.aerosol_density = 1.6; sky.ozone_density = 1.0; sky.air_density = 1.0; sky.altitude = 5
+sky.aerosol_density = 0.5 if CARTOON else 1.6; sky.ozone_density = 1.0; sky.air_density = 1.0; sky.altitude = 5
 bg = nt.nodes.new('ShaderNodeBackground'); outw = nt.nodes.new('ShaderNodeOutputWorld')
 nt.links.new(sky.outputs[0], bg.inputs[0]); nt.links.new(bg.outputs[0], outw.inputs[0])
 sun_ob = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN')); sc.collection.objects.link(sun_ob)
@@ -902,13 +917,13 @@ export([OBJ[n] for n in WHEEL_GROUPS], os.path.join(OUT, 'wheels.glb'))
 for key, t in TRAINS.items():
     for g in t['cars'].values(): OBJ[g].location = (0, 0, 0)
     export([OBJ[g] for g in t['cars'].values()], os.path.join(OUT, 'trains', key + '.glb'))
-sky_info = json.load(open(os.path.join(OUT, 'sky.json')))
+sky_info = json.load(open(os.path.join(OUT, 'sky.json'))) if os.path.exists(os.path.join(OUT, 'sky.json')) else {'skyScale': 1.0}
 meta = {'style': STYLE, 'quality': 'final' if FINAL else 'draft', 'sunDirection': [float(x) for x in sun_dir], 'sunColor': [float(c) for c in (sun_rgb * EXPO)], 'skyScale': sky_info['skyScale'],
         'groundExtent': [EXT_X, EXT_Z], 'lightmaps': list(RES), 'sunMaps': list(SUNMAP), 'rail': RAIL, 'trackZ': TZ, 'platformY': PLAT_Y, 'platformHalf': PL,
         'probes': {'x0': float(PX[0]), 'x1': float(PX[-1]), 'count': len(PX)},
         'lamps': [[round(float(v), 2) for v in p] for p in LAMPS], 'clock': {'centre': [BX, PLAT_Y + 13.6, BZ], 'out': 3.34, 'r': 1.75},
         'signals': [{'x': e * (PL + 22), 'z': s * 4.75, 'y': 4.85, 'track': 1 if s > 0 else 0} for e in (-1, 1) for s in (-1, 1)],
         'nameBoards': [[x, PLAT_Y + 2.2, s * 10.6] for s in (-1, 1) for x in (-110, -45, 75, 112)], 'boards': [[0, ROOF_Y - 0.75, -6.62], [-60, ROOF_Y - 0.75, 6.62]], 'roofY': ROOF_Y,
-        'trains': {k: {'cars': {c: g for c, g in t['cars'].items()}, 'lengths': t['lengths'], 'gap': t['gap'], 'consist': t['consist'], 'axles': {c: [[round(x, 3), r, w] for x, r, w in AXLES.get(g, [])] for c, g in t['cars'].items()}, 'noses': {c: NOSES.get(g[4:], 0) for c, g in t['cars'].items()}, **({'rods': RODS[k]} if k in RODS else {})} for k, t in TRAINS.items()}}
+        'trains': {k: {'cars': {c: g for c, g in t['cars'].items()}, 'lengths': t['lengths'], 'gap': t['gap'], 'consist': t['consist'], 'axles': {c: [[round(x, 3), r, w] for x, r, w in AXLES.get(g, [])] for c, g in t['cars'].items()}, 'noses': {c: NOSES.get(g[4:], 0) for c, g in t['cars'].items()}, 'smoke': SMOKE.get(k, []), **({'rods': RODS[k]} if k in RODS else {})} for k, t in TRAINS.items()}}
 json.dump(meta, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1)
 log('done')
