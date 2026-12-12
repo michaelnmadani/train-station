@@ -106,7 +106,7 @@ body.saver #status { opacity: .72; font-size: 13px; }
 import * as THREE from './vendor/three.webgpu.js';
 import {
   uniform, float, vec2, vec3, color, sin, mix, smoothstep, step, fract, abs, min, max, clamp,
-  positionWorld, positionLocal, normalWorld, normalLocal, dot, floor, normalize, uv, texture, mx_noise_float, vertexColor, cameraPosition, length, equirectUV, attribute, pow,
+  positionWorld, positionLocal, normalWorld, normalLocal, dot, floor, normalize, uv, texture, mx_noise_float, vertexColor, cameraPosition, length, equirectUV, attribute, pow, reflect,
 } from './vendor/three.tsl.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
@@ -216,7 +216,7 @@ const wmix = (t) => t[0] * wv.sunny + t[1] * wv.night + t[2] * wv.rain;         
 const tmpA = new THREE.Color(), tmpB = new THREE.Color();
 const cmix = (t, out = tmpA) => { out.setRGB(0, 0, 0); t.forEach((h, i) => { tmpB.set(h); const k = [wv.sunny, wv.night, wv.rain][i]; out.r += tmpB.r * k; out.g += tmpB.g * k; out.b += tmpB.b * k; }); return out; };
 const LOOK = {
-  realistic: { fog: [0xb9ad9a, 0x0a0f1a, 0x8d949b], haze: [0.0016, 0.0016, 0.0042], env: [1, 0.035, 0.42], sun: [1, 0.06, 0], amb: [0xffffff, 0x3a4668, 0xb4bac2], lamp: [0.55, 1.05, 0.8], head: [0.9, 2.2, 1.5], beam: [0, 0.5, 0.16],
+  realistic: { fog: [0xb9ad9a, 0x0a0f1a, 0x8d949b], haze: [0.0016, 0.0016, 0.0042], env: [1, 0.035, 0.42], sun: [1, 0.06, 0], amb: [0xffffff, 0x3a4668, 0xb4bac2], lamp: [0.22, 1.05, 0.8], head: [0.9, 2.2, 1.5], beam: [0, 0.5, 0.16],
     win: [0.02, 0.11, 0.03], sign: [1, 0.42, 0.78], smoke: [0xfff0d8, 0x333a4d, 0x9da3a8], hill: [0xffffff, 0x10141f, 0xb9c0c8], room: [0, 0, 0] },
   cartoon: { fog: [0xcfeaff, 0x1b2c66, 0xaebccb], haze: [0.0009, 0.0009, 0.003], env: [1, 1, 1], sun: [1, 0.3, 0.5], amb: [0xffffff, 0x5a6cb8, 0xb9c4d0], lamp: [0, 1.0, 0.4], head: [0, 1.6, 0.8], beam: [0, 0.55, 0.15],
     win: [0, 0.75, 0.2], sign: [1, 0.6, 0.85], smoke: [0xffffff, 0x5a6699, 0xb4bcc6], hill: [0xffffff, 0x3a4c9a, 0xb4c2d2], room: [0, 0, 0] },
@@ -310,46 +310,89 @@ const underCanopy = (() => {                                 // 1 under a platfo
 
 /* ---------------------------------------------------------------- surface colours (procedural, no image textures) */
 const nz = (s, o = 0) => mx_noise_float(P.mul(s).add(o)).mul(0.5).add(0.5);
+const hash = (x) => fract(sin(x).mul(43758.5453));           // a different number for every whole number: per brick, per slab, per window
 const flatUp = smoothstep(0.6, 0.9, normalWorld.y);
 const close = float(1).sub(smoothstep(18, 60, length(P.sub(cameraPosition))));   // fine patterns fade out with distance, before they can shimmer
 const tile = (sx, sz, w = 0.02) => { const gx = abs(fract(P.x.div(sx)).sub(0.5)).mul(sx), gz = abs(fract(P.z.div(sz)).sub(0.5)).mul(sz); return smoothstep(w, w * 2.5, min(gx, gz)); };
+const winCell = (sx, sy) => hash(P.x.add(P.z).div(sx).floor().mul(12.9898).add(P.y.div(sy).floor().mul(78.233)));
 const windows = (sx, sy, fx = 0.5, fy = 0.55) => step(abs(fract(P.x.add(P.z).div(sx)).sub(0.5)), fx / 2).mul(step(abs(fract(P.y.div(sy)).sub(0.45)), fy / 2)).mul(float(1).sub(flatUp));
+const BXC = STYLE === 'wooden' ? 0 : meta.clock.centre[0];     // the station building's centre line; the car park lies behind it
+const onRoad = step(17.0, P.z).mul(step(P.z, 23.5)), onPark = step(abs(P.x.sub(BXC)), 40).mul(step(-44, P.z)).mul(step(P.z, -26.5));
+const tarMask = meta.painted ? max(onRoad, onPark) : float(0);   // where the ground is tarmac: the realistic look paints its road and car park straight onto the ground
+const TOWNWIN = { town_a: [3.2, 0.5, 0.5], town_b: [2.8, 0.45, 0.5], town_c: [2.4, 0.7, 0.6] };
+const town = (wall, sx, fx, fy) => {                         // a town wall: weathered, with a band at each floor, sills, and panes that differ from window to window
+  const w = windows(sx, 3.3, fx, fy), frame = windows(sx, 3.3, fx + 0.07, fy + 0.07), floorBand = step(fract(P.y.div(3.3)), 0.05).mul(float(1).sub(flatUp));
+  let c = color(wall).mul(nz(0.3).mul(0.15).add(0.9)).mul(float(1).sub(smoothstep(0.5, 0.9, nz(vec3(0.4, 0.06, 0.4), 5)).mul(0.18))).mul(float(1).sub(floorBand.mul(0.12)));
+  c = mix(c, color('#d8d2c4'), frame.mul(0.75));
+  return mix(c, mix(color('#10161c'), color('#2a3540'), winCell(sx, 3.3)), w);
+};
 const ALBEDO = {
   ground: () => {
-    const az = abs(P.z), inTrack = float(1).sub(smoothstep(5.0, 5.7, az));
-    let grass = mix(color('#5a6431'), color('#7d7a45'), smoothstep(0.35, 0.7, nz(0.02, 3)));
-    grass = mix(grass, color('#3f4a27'), smoothstep(0.45, 0.75, nz(0.11, 11)).mul(0.7)).mul(nz(4).mul(0.3).add(0.85));
-    const ballast = mix(color('#6f6a63'), color('#4c4640'), nz(9, 2)).mul(nz(0.7, 5).mul(0.25).add(0.85));
+    const az = abs(P.z), inTrack = float(1).sub(smoothstep(5.0, 5.7, az)), far = smoothstep(40, 130, length(P.sub(cameraPosition)));
+    // grass: a kept lawn by the station, rougher and drier in patches further out, and a patchwork of fields beyond the town
+    let grass = mix(color('#4f6a2a'), color('#7d8c3f'), smoothstep(0.3, 0.7, nz(0.018, 3)));
+    grass = mix(grass, color('#3c5524'), smoothstep(0.5, 0.8, nz(0.09, 11)).mul(0.6));
+    grass = mix(grass, color('#9c9552'), smoothstep(0.6, 0.82, nz(0.045, 21)).mul(0.45));
+    grass = mix(grass, color('#5d7a2e').mul(sin(P.x.mul(Math.PI / 1.1)).mul(0.07).add(1)), step(11.4, P.z).mul(step(P.z, 15.2)).mul(0.8));   // the mown verge between the platform and the road
+    grass = grass.mul(mix(nz(vec3(9, 9, 9)).mul(0.5).add(nz(2.3, 5).mul(0.3)).add(0.6), float(1), far));                 // blades and tufts, close up
+    const cell = vec2(P.x.div(150).add(nz(0.004, 9).mul(0.8)), P.z.div(95).add(nz(0.004, 4).mul(0.8))), id = cell.floor(), edge = min(abs(fract(cell.x).sub(0.5)).mul(150), abs(fract(cell.y).sub(0.5)).mul(95));
+    const pick = hash(id.x.mul(17.3).add(id.y.mul(71.7))), field = mix(mix(color('#5f7a30'), color('#b5a558'), step(0.55, pick)), mix(color('#7a6a45'), color('#3f6a2c'), step(0.5, hash(id.x.mul(3.1).add(id.y.mul(9.7))))), step(0.75, pick).add(step(pick, 0.2)))
+      .mul(sin(P.x.mul(0.9).add(P.z.mul(pick.mul(2).sub(1)))).mul(0.04).add(1));
+    const fields = smoothstep(100, 135, az).mul(step(az, 2000));
+    grass = mix(grass, mix(color('#2c4020'), field, smoothstep(1.2, 3.5, edge)), fields);                                  // dark hedges between the fields
+    const ballast = mix(color('#77716a'), color('#4f4943'), nz(9, 2)).mul(nz(0.7, 5).mul(0.25).add(0.85)).mul(mix(nz(vec3(31, 31, 31)).mul(0.5).add(0.75), float(1), far));
     const off = abs(az.sub(TZ)), sleeper = step(off, 1.3).mul(step(fract(P.x.div(0.65)), 0.4));
-    const track = mix(ballast, color('#8f8a80').mul(nz(3, 8).mul(0.2).add(0.85)), mix(float(0.36), sleeper.mul(0.9), float(1).sub(smoothstep(40, 130, length(P.sub(cameraPosition))))));
+    const track = mix(ballast, color('#8f8a80').mul(nz(3, 8).mul(0.2).add(0.85)), mix(float(0.36), sleeper.mul(0.9), float(1).sub(far)));
     const stain = float(1).sub(smoothstep(0.2, 1.0, off)).mul(0.35);                               // oil and brake dust between the rails
-    return mix(grass, mix(track, color('#3a332d'), stain), inTrack);
+    const weeds = smoothstep(0.62, 0.8, nz(0.6, 14)).mul(smoothstep(4.3, 5.2, az)).mul(0.6);         // green creeping into the edge of the ballast
+    let land = grass;
+    if (meta.painted) {                                    // footpath, kerbs, road and car park
+      const slabs = color('#aaa69b').mul(nz(0.5, 2).mul(0.16).add(0.86)).mul(mix(float(1), tile(0.9, 0.6, 0.01).mul(0.18).add(0.82), close));
+      land = mix(land, slabs, step(15.2, P.z).mul(step(P.z, 16.86)));
+      const kerb = step(16.86, P.z).mul(step(P.z, 17.0)).add(step(23.5, P.z).mul(step(P.z, 23.64))).add(onPark.mul(float(1).sub(step(abs(P.x.sub(BXC)), 39.86).mul(step(-43.86, P.z)).mul(step(P.z, -26.64)))));
+      let tar = ALBEDO.asphalt();
+      const fx = fract(P.x.sub(BXC - 39).div(2.7)), bay = step(min(fx, float(1).sub(fx)).mul(2.7), 0.055).mul(step(-31.5, P.z).mul(step(P.z, -26.9)).add(step(-43.6, P.z).mul(step(P.z, -39.0)))).mul(step(abs(P.x.sub(BXC)), 39.2));
+      tar = mix(tar, color('#d2cec0'), bay.mul(onPark).mul(0.8));
+      land = mix(mix(land, tar, tarMask), color('#b8b4a8').mul(nz(2, 3).mul(0.14).add(0.88)), kerb.min(1));
+    }
+    return mix(land, mix(mix(track, color('#3a332d'), stain), color('#55662f'), weeds), inTrack);
   },
   paving: () => {
     const az = abs(P.z);
-    let c = color('#a39f95').mul(nz(0.5, 2).mul(0.16).add(nz(6).mul(0.1)).add(0.8)).mul(mix(float(1), tile(0.6, 0.6, 0.008).mul(0.14).add(0.86), close));
-    c = mix(c, color('#d6b02a'), step(abs(az.sub(4.85)), 0.2).mul(flatUp).mul(0.9));                // tactile warning strip
+    let c = color('#a8a499').mul(nz(0.5, 2).mul(0.16).add(nz(6).mul(0.1)).add(0.8)).mul(mix(float(1), tile(0.6, 0.6, 0.008).mul(0.16).add(0.84), close));
+    c = c.mul(mix(float(1), hash(P.x.div(0.6).floor().mul(7.7).add(P.z.div(0.6).floor().mul(13.1))).mul(0.1).add(0.95), close));   // each slab a touch different
+    c = c.mul(float(1).sub(smoothstep(0.6, 0.85, nz(0.35, 17)).mul(0.14)));                          // old stains
+    c = mix(c, color('#d6b02a').mul(sin(P.x.mul(Math.PI / 0.06)).mul(sin(P.z.mul(Math.PI / 0.06))).mul(0.08).mul(close).add(0.96)), step(abs(az.sub(4.85)), 0.2).mul(flatUp).mul(0.9));   // tactile warning strip
     return mix(c, color('#e8e6df'), step(abs(az.sub(4.22)), 0.07).mul(flatUp).mul(0.85));           // white edge line
   },
-  concrete: () => color('#9c9990').mul(nz(0.4, 2).mul(0.2).add(nz(5).mul(0.1)).add(0.78)),
-  asphalt: () => mix(color('#2c2c2f').mul(nz(4).mul(0.3).add(0.82)), color('#cfcbbd'), step(abs(P.z.sub(20.25)), 0.08).mul(step(fract(P.x.div(9)), 0.45)).mul(0.8)),
+  concrete: () => color('#a09d93').mul(nz(0.4, 2).mul(0.2).add(nz(5).mul(0.1)).add(0.78)).mul(float(1).sub(smoothstep(0.55, 0.9, nz(vec3(0.5, 0.12, 0.5), 6)).mul(0.16).mul(float(1).sub(flatUp)))),   // rain streaks down the faces
+  asphalt: () => {
+    let c = color('#3d3e42').mul(nz(9).mul(0.22).add(0.86)).mul(nz(0.22, 7).mul(0.22).add(0.86));
+    const road = step(16.9, P.z), lane = abs(abs(P.z.sub(20.25)).sub(1.6));
+    c = c.mul(float(1).sub(float(1).sub(smoothstep(0.2, 0.9, lane)).mul(road).mul(0.13)));          // tyres polish two darker paths in each lane
+    c = c.mul(float(1).sub(step(0.84, hash(P.x.div(7.3).floor().mul(5.3).add(P.z.div(3.25).floor().mul(11.9)))).mul(0.13)));   // squares of newer, darker repair
+    c = mix(c, color('#d2cec0'), step(abs(P.z.sub(20.25)), 0.08).mul(step(fract(P.x.div(9)), 0.45)).mul(road).mul(0.8));    // centre line
+    return mix(c, color('#d2cec0'), step(abs(abs(P.z.sub(20.25)).sub(3.0)), 0.07).mul(road).mul(0.7));                       // edge lines
+  },
   canopy_steel: () => color('#2f5560').mul(nz(2).mul(0.14).add(0.92)),
-  canopy_roof: () => color('#b9bbbd').mul(sin(P.x.mul(Math.PI / 0.4)).mul(0.05).add(0.95)),
+  canopy_roof: () => color('#b9bbbd').mul(sin(P.x.mul(Math.PI / 0.4)).mul(0.07).add(0.93)).mul(nz(0.3, 8).mul(0.12).add(0.92)).mul(float(1).sub(smoothstep(0.6, 0.9, nz(vec3(0.15, 0.5, 0.9), 2)).mul(0.1))),
   brick: () => {
     const row = P.y.div(0.075).floor(), bx = fract(P.x.add(P.z).div(0.22).add(row.mul(0.5))), mortar = step(0.06, bx).mul(step(0.12, fract(P.y.div(0.075))));
-    const c = mix(color('#8a4a36'), color('#6d3526'), nz(6, 4)).mul(nz(0.4, 9).mul(0.2).add(0.86));
+    const each = hash(row.mul(31.7).add(P.x.add(P.z).div(0.22).add(row.mul(0.5)).floor().mul(7.3)));                       // every brick its own shade, a few burnt dark
+    const c = mix(color('#8f4c37'), color('#6a3324'), each).mul(float(1).sub(step(0.93, each).mul(0.3))).mul(nz(0.4, 9).mul(0.2).add(0.86)).mul(float(1).sub(smoothstep(0.5, 0.9, nz(vec3(0.6, 0.1, 0.6), 5)).mul(0.14)));
     return mix(c, mix(color('#b3a798'), c, mortar), float(1).sub(smoothstep(6, 20, length(P.sub(cameraPosition)))));
   },
-  stone: () => color('#b5aa94').mul(nz(0.6, 3).mul(0.18).add(0.86)),
-  slate: () => color('#3a3d44').mul(sin(P.x.mul(Math.PI / 0.3)).mul(0.06).add(0.94)).mul(nz(1.5).mul(0.15).add(0.9)),
-  town_a: () => mix(color('#a99d8a').mul(nz(0.3).mul(0.15).add(0.9)), color('#141a20'), windows(3.2, 3.3, 0.5, 0.5)),
-  town_b: () => mix(color('#84503f').mul(nz(0.3).mul(0.15).add(0.9)), color('#141a20'), windows(2.8, 3.3, 0.45, 0.5)),
-  town_c: () => mix(color('#8e9499').mul(nz(0.3).mul(0.12).add(0.92)), color('#101820'), windows(2.4, 3.3, 0.7, 0.6)),
+  stone: () => color('#b9ae98').mul(nz(0.6, 3).mul(0.18).add(0.86)).mul(float(1).sub(smoothstep(0.5, 0.9, nz(vec3(0.7, 0.15, 0.7), 4)).mul(0.13))),
+  slate: () => { const course = P.y.div(0.19), r = course.floor(), sl = hash(r.mul(13.7).add(P.x.div(0.3).add(r.mul(0.5)).floor().mul(5.1)));   // courses of slates, each a little different
+    return color('#3d4048').mul(sl.mul(0.2).add(0.86)).mul(mix(float(1), smoothstep(0.0, 0.12, fract(course)).mul(0.25).add(0.75), close)).mul(nz(0.25, 3).mul(0.18).add(0.88)); },
+  town_a: () => town('#a99d8a', 3.2, 0.5, 0.5),
+  town_b: () => town('#84503f', 2.8, 0.45, 0.5),
+  town_c: () => town('#8e9499', 2.4, 0.7, 0.6),
   town_roof: () => color('#3d3d41'),
   steel: () => color('#8d9296').mul(nz(3).mul(0.14).add(0.92)), steel_dark: () => color('#2b2e33'),
-  wood: () => color('#7a4d2a').mul(nz(vec3(0.5, 8, 8)).mul(0.25).add(0.85)),
+  wood: () => color('#7a4d2a').mul(nz(vec3(0.5, 8, 8)).mul(0.25).add(0.85)).mul(smoothstep(0.0, 0.015, abs(fract(P.z.div(0.11)).sub(0.5))).mul(0.2).add(0.8)),
   sign_blue: () => color('#123a7c'), white: () => color('#ecebe6'), lamp: () => color('#e6e4da'),
-  leaf: () => mix(color('#3c5a23'), color('#5d7030'), nz(0.5, 3)).mul(nz(3).mul(0.3).add(0.82)), trunk: () => color('#4a3a2c'),
+  leaf: () => mix(mix(color('#35561f'), color('#5f7a2c'), nz(0.12, 3)), color('#7a8a35'), smoothstep(0.55, 0.9, nz(0.9, 7)).mul(0.5)).mul(nz(4).mul(0.45).add(0.72)), trunk: () => color('#4a3a2c'),
   glass_dark: () => color('#0c1116'), door_green: () => color('#1f4a3a'), pot: () => color('#a3583a'), town_tile: () => color('#8a4630').mul(sin(P.y.mul(Math.PI / 0.3)).mul(0.08).add(0.92)).mul(nz(0.3).mul(0.2).add(0.88)),
   flower: () => mix(color('#d8486a'), color('#e8c23a'), step(0.5, nz(1.7, 4))), bush: () => mix(color('#2f4f1f'), color('#4f6a2c'), nz(1.2, 3)).mul(nz(5).mul(0.3).add(0.82)),
   vend: () => color('#b02222'), tyre: () => color('#141414'), car_glass: () => color('#0b1015'), lamp_off: () => color('#d8d6cc'),
@@ -393,6 +436,8 @@ const FLAT = {
 }[STYLE] || {};
 const albedoOf = (name) => { const f = FLAT[name]; return f ? (typeof f === 'function' ? f() : color(f)) : (ALBEDO[name] || (() => color('#888888')))(); };
 const materials = new Map();
+const SHINE = { glass_dark: [0.75, 1.5], car_glass: [0.8, 2.0], canopy_roof: [0.16, 0.25], steel: [0.14, 0.3], steel_dark: [0.1, 0.2], slate: [0.08, 0.1], bridge_panel: [0.12, 0.2], sign_blue: [0.15, 0.3], vend: [0.15, 0.4] };   // [how much sky it mirrors, how brightly it catches the sun]
+const uSkyLow = uniform(new THREE.Color(0xc9d3dc)), uSkyHigh = uniform(new THREE.Color(0x5d86b8)), uLamp = uniform(1);
 const WET = { paving: 0.5, asphalt: 0.6, concrete: 0.35, canopy_roof: 0.5, slate: 0.4, town_roof: 0.3, bridge_panel: 0.2 };
 function stationMaterial(name, group, wx = false) {
   const key = name + '|' + group + (wx ? '|wx' : '');
@@ -404,7 +449,7 @@ function stationMaterial(name, group, wx = false) {
   } else {
     m = new THREE.MeshBasicNodeMaterial();
     if (GLOW[name]) {                                         // lamps and lit windows shine by themselves; the toy room's window shows the weather outside
-      m.colorNode = name === 'window_day' ? uRoom.mul(mix(float(1), mx_noise_float(vec3(P.x.mul(0.03), P.y.mul(0.004).add(uRainT.mul(0.7)), 1)).mul(0.22).add(0.9), uWet)).mul(uFlash.mul(2.5).add(1)) : color(GLOW[name][0]).mul(GLOW[name][1]);
+      m.colorNode = name === 'window_day' ? uRoom.mul(mix(float(1), mx_noise_float(vec3(P.x.mul(0.03), P.y.mul(0.004).add(uRainT.mul(0.7)), 1)).mul(0.22).add(0.9), uWet)).mul(uFlash.mul(2.5).add(1)) : name === 'lamp' ? color(GLOW[name][0]).mul(GLOW[name][1]).mul(uLamp) : color(GLOW[name][0]).mul(GLOW[name][1]);
       materials.set(key, m); return m;
     }
     const albedo = albedoOf(name);
@@ -420,11 +465,25 @@ function stationMaterial(name, group, wx = false) {
     }
     let col = alb.mul(band(light));
     if (S.flat && (name === 'lamp' || name === 'glass_lit')) col = mix(col, albedo.mul(1.12), max(W.night, W.rain.mul(0.5)));
+    if (!S.flat && STYLE === 'realistic') {
+      const V = normalize(cameraPosition.sub(P)), R = reflect(V.negate(), normalWorld), fres = pow(float(1).sub(max(dot(normalWorld, V), 0)), 4).mul(0.9).add(0.1);
+      const skyAt = mix(uSkyLow, uSkyHigh, smoothstep(0.0, 0.6, R.y)).mul(smoothstep(-0.25, 0.05, R.y).mul(0.75).add(0.25)), glint = pow(max(dot(R, uSun), 0), 220).mul(W.sunny);
+      const sh = SHINE[name] || (name.startsWith('car_') ? [0.3, 1.2] : null);
+      if (sh) col = mix(col, skyAt, fres.mul(sh[0])).add(vec3(1.0, 0.93, 0.8).mul(glint.mul(sh[1])));          // glass, paint and metal mirror the sky and catch the sun
+      const tw = TOWNWIN[name];
+      if (tw) {                                             // town windows: glass that mirrors the sky by day, and some lit rooms at night
+        const w = windows(tw[0], 3.3, tw[1], tw[2]), h = winCell(tw[0], 3.3);
+        col = mix(col, skyAt, w.mul(fres).mul(0.6));
+        col = mix(col, mix(color('#ffc680'), color('#ffe9c4'), hash(h.mul(91.7))).mul(h.mul(0.5).add(0.6)), w.mul(step(0.62, h)).mul(max(W.night, W.rain.mul(0.35))));
+      }
+    }
     const open = float(1).sub(underCanopy).mul(smoothstep(0.3, 0.7, normalWorld.y)).mul(uWet), wet = WET[name];      // rain: open ground darkens, and smooth surfaces mirror the sky, most of all in puddles
-    if (name === 'ground' && !S.flat) col = col.mul(float(1).sub(uWet.mul(0.2)));
-    else if (wet && STYLE === 'realistic') {
-      const fres = pow(float(1).sub(abs(normalize(cameraPosition.sub(P)).y)), 4), puddle = wet > 0.45 ? smoothstep(0.5, 0.64, nz(0.3, 21)) : float(0);
-      col = mix(col.mul(float(1).sub(open.mul(0.26))), color('#8b939b').mul(0.62).mul(float(1).sub(W.night.mul(0.84))).mul(uFlash.mul(1.2).add(1)), open.mul(clamp(fres.mul(wet * 1.3).add(puddle.mul(0.34)), 0, 0.62)));
+    const wetLook = (c, k, pud) => {                         // a wet surface mirrors the sky at a glancing angle, most of all where water stands
+      const fres = pow(float(1).sub(abs(normalize(cameraPosition.sub(P)).y)), 4), puddle = pud ? smoothstep(0.5, 0.64, nz(0.3, 21)) : float(0);
+      return mix(c.mul(float(1).sub(open.mul(0.26))), color('#8b939b').mul(0.62).mul(float(1).sub(W.night.mul(0.84))).mul(uFlash.mul(1.2).add(1)), open.mul(clamp(fres.mul(k * 1.3).add(puddle.mul(0.34)), 0, 0.62)));
+    };
+    if (name === 'ground' && !S.flat) { col = col.mul(float(1).sub(uWet.mul(0.2))); if (meta.painted) col = mix(col, wetLook(col, 0.6, true), tarMask); }
+    else if (wet && STYLE === 'realistic') { col = wetLook(col, wet, wet > 0.45);
     } else if (wet > 0.45 && STYLE === 'cartoon') col = mix(col, color('#a9cfee').mul(float(1).sub(W.night.mul(0.6))), open.mul(smoothstep(0.6, 0.63, nz(0.3, 21))).mul(0.42));
     m.colorNode = col;
     if (group === 'trees') {                                 // trees lean and shiver in the wind, more toward their tops
@@ -434,10 +493,12 @@ function stationMaterial(name, group, wx = false) {
   }
   materials.set(key, m); return m;
 }
+const treeMeshes = [];
 stationGltf.scene.traverse((o) => {
   if (!o.isMesh) return;
   let group = o.name; for (let p = o; p && p !== stationGltf.scene; p = p.parent) group = p.name;
   o.material = stationMaterial(o.material.name, group, WEATHERS.length === 3 && o.geometry.hasAttribute('color_1') && o.geometry.hasAttribute('color_2'));
+  if (group === 'trees') treeMeshes.push(o);
   if ((query.get('hide') || '').split(',').includes(group)) o.visible = false;   // for inspecting trains: ?hide=detail,canopy
 });
 scene.add(stationGltf.scene);
@@ -531,11 +592,13 @@ const beamGeo = new THREE.PlaneGeometry(40, 4.4); beamGeo.rotateX(-Math.PI / 2);
 const beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
 { const u = uv().x, v = abs(uv().y.mul(2).sub(1)); beamMat.colorNode = color('#ffe6b0').mul(pow(float(1).sub(u), 1.6)).mul(smoothstep(0.0, 0.1, u)).mul(float(1).sub(v.mul(v))).mul(uBeam); }
 { // far hills: only a silhouette in the haze, so the land does not end in a flat line
-  const N = 180, pos = [], col = [], idx = [], haze = new THREE.Color(0xb9ad9a), land = new THREE.Color(0x4f5a66);
-  for (let i = 0; i <= N; i++) {
-    const a = i / N * Math.PI * 2, h = 60 + 70 * Math.sin(a * 3 + 1) * Math.sin(a * 7 + 2) + 55 * Math.sin(a * 13 + 0.5) + 30 * Math.sin(a * 29), top = Math.max(18, h + 60);
-    for (const [r, y, t] of [[3400, -30, 0], [4000, top, 1]]) { pos.push(Math.cos(a) * r, y, Math.sin(a) * r); const c = haze.clone().lerp(land, 0.25 + t * 0.45); col.push(c.r, c.g, c.b); }
-    if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  const N = 240, pos = [], col = [], idx = [], haze = new THREE.Color(0xb7c2c9);
+  for (const [k, r0, r1, base, land] of [[0, 5200, 5800, 150, new THREE.Color(0x6a7f98)], [1, 3300, 3900, 40, new THREE.Color(0x44573f)]]) {   // a far blue ridge, and nearer wooded hills in front of it
+    for (let i = 0; i <= N; i++) {
+      const a = i / N * Math.PI * 2, h = base + (k ? 60 : 110) * Math.sin(a * 3 + 1 + k * 2) * Math.sin(a * 7 + 2) + (k ? 45 : 70) * Math.sin(a * 13 + 0.5 + k) + 24 * Math.sin(a * 29 + k * 4) + 9 * Math.sin(a * 83), top = Math.max(k ? 22 : 90, h + 60);
+      for (const [r, y, t] of [[r0, -30, 0], [r1, top, 1]]) { pos.push(Math.cos(a) * r, y, Math.sin(a) * r); const c = haze.clone().lerp(land, (k ? 0.6 : 0.3) + t * 0.35); col.push(c.r, c.g, c.b); }
+      const o = k * (N + 1) * 2; if (i < N) idx.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2);
+    }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }); m.colorNode = mix(mix(vertexColor().rgb, vec3(0.93, 0.95, 0.98), uCover.mul(0.85)).mul(uHill), uFog, W.rain.mul(0.8));
@@ -632,7 +695,8 @@ function applyWeather() {
   uAmb.value.copy(cmix(LOOK.amb)); uHill.value.copy(cmix(LOOK.hill)); uCloud.value.copy(cmix([0xffffff, 0x39457a, 0x9aa5b3])); uRoom.value.copy(cmix(LOOK.room));
   uWin.value = wmix(LOOK.win); uSign.value = wmix(LOOK.sign); smokeTint.copy(cmix(LOOK.smoke));
   for (const [list, t] of [[lampGlow, LOOK.lamp], [headGlow, LOOK.head]]) for (const g of list) g.mat.color.copy(g.base).multiplyScalar(wmix(t));
-  uBeam.value = wmix(LOOK.beam);
+  uBeam.value = wmix(LOOK.beam); uLamp.value = wmix([0.45, 1, 0.75]);
+  uSkyLow.value.copy(cmix([0xc9d3dc, 0x0b101c, 0x8e959c])); uSkyHigh.value.copy(cmix([0x5d86b8, 0x03050c, 0x6a7179]));
   if (S.sky === 'room') scene.background.copy(scene.fog.color);
   const src = WEATHERS.map((w) => [probeData[w], wv[w]]).filter((p) => p[1] > 0.001), data = probeTex.image.data, n = data.length / 4;
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { let v = 0; for (const [d, k] of src) v += d[i * 3 + c] * k; data[i * 4 + c] = THREE.DataUtils.toHalfFloat(v); }
@@ -1303,6 +1367,24 @@ const SHOTS = STYLE === 'wooden' ? [
   { a: [12, PLAT_Y + 1.65, 8.6, -30, PLAT_Y + 1.2, 2.8], b: [12, PLAT_Y + 1.65, 8.6, -14, PLAT_Y + 1.2, 2.8], fov: 46 }, { a: [38.3, PLAT_Y + 8.15, 1.1, -40, 2.6, 0.6], b: [38.3, PLAT_Y + 8.15, 1.1, -40, 2.6, -0.8], fov: 42 },
   { a: [-118, 1.7, 9.5, -40, 3.0, 2.2], b: [-116, 1.9, 9.9, -40, 3.0, 2.2], fov: 20 }, { a: [150, 9, 30, 60, 3, 0], b: [136, 7, 26, 56, 3, 0], fov: 30 },
 ];
+/* a shot is only used if nothing leafy stands in its way: rays from the camera toward what it looks at, and a little to each side,
+   at the start, middle and end of its move, must not meet a tree or hedge before they get there */
+const leafy = new Map(), CELL = 3;                                 // where the trees and hedges are: for each 3 m square of ground, the heights they span
+function clearView(p, t) {
+  const from = new V3(...p), to = new V3(...t), d = to.clone().sub(from), dist = d.length() * 0.92, side = new V3(-d.z, 0, d.x).normalize();
+  for (const [sx, sy] of [[0, 0], [-0.16, 0], [0.16, 0], [-0.32, 0], [0.32, 0], [0, 0.1], [-0.16, 0.08], [0.16, 0.08]]) {
+    const dir = d.clone().normalize().addScaledVector(side, sx).add(new V3(0, sy, 0)).normalize();
+    for (let q = 0; q < dist; q += 1.5) {
+      const y = from.y + dir.y * q, c = leafy.get(Math.floor((from.x + dir.x * q) / CELL) * 4096 + Math.floor((from.z + dir.z * q) / CELL));
+      if (c && y > c[0] - 0.4 && y < c[1] + 0.4) return false;
+    }
+  }
+  return true;
+}
+const shotClear = (sh) => [0, 0.5, 1].every((k) => clearView(sh.a.slice(0, 3).map((v, i) => v + (sh.b[i] - v) * k), sh.a.slice(3).map((v, i) => v + (sh.b[i + 3] - v) * k)));
+{ scene.updateMatrixWorld(true); const v = new V3();
+  for (const o of treeMeshes) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const k = Math.floor(v.x / CELL) * 4096 + Math.floor(v.z / CELL), c = leafy.get(k); if (!c) leafy.set(k, [v.y, v.y]); else { if (v.y < c[0]) c[0] = v.y; if (v.y > c[1]) c[1] = v.y; } } }
+  const seen = SHOTS.map(shotClear), ok = SHOTS.filter((_, i) => seen[i]); if (ok.length >= 2 && ok.length < SHOTS.length) SHOTS.splice(0, SHOTS.length, ...ok); window.__shots = [seen, leafy.size]; window.__clearView = clearView; }
 let saver = null;
 const lookAt = new V3();
 function applyShot(shot) { if (!saver) return; saver.shot = shot; saver.t = 0; camera.fov = shot.fov ?? (shot.ride ? 55 : 34); camera.updateProjectionMatrix(); }
@@ -1323,6 +1405,7 @@ function updateSaver(dt) {
   if (s.chase) {
     const r = s.chase, head = r.x + r.dir * r.group.userData.length / 2, wood = STYLE === 'wooden';
     camera.position.set(head + r.dir * (wood ? 14 : 24), wood ? 6 : 4.8, wood ? 17 : 18.5); lookAt.set(head - r.dir * 12, 2.8, r.group.position.z);
+    if (!saver.cutting && saver.t > (s.seen || 0) + 1.5) { s.seen = saver.t; if (!clearView(camera.position.toArray(), lookAt.toArray())) nextShot(); }   // following a train must not lead behind a tree either
   } else {
     const u = clamp01(saver.t / s.T), k = u * u * (3 - 2 * u);
     camera.position.set(s.a[0] + (s.b[0] - s.a[0]) * k, s.a[1] + (s.b[1] - s.a[1]) * k, s.a[2] + (s.b[2] - s.a[2]) * k); lookAt.set(s.a[3] + (s.b[3] - s.a[3]) * k, s.a[4] + (s.b[4] - s.a[4]) * k, s.a[5] + (s.b[5] - s.a[5]) * k);

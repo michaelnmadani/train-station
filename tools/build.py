@@ -17,7 +17,8 @@ STYLE = os.environ.get('STYLE', 'realistic')
 OUT = os.path.join(HERE, '..', os.environ.get('ASSETS', 'assets'), STYLE); os.makedirs(os.path.join(OUT, 'trains'), exist_ok=True)
 FINAL = os.environ.get('Q', 'draft') == 'final'
 CARTOON, WOOD = STYLE == 'cartoon', STYLE == 'wooden'
-random.seed(11); rng = np.random.default_rng(11)
+REAL = STYLE == 'realistic'                                 # the realistic look has richer scenery and a higher sun
+random.seed(11); rng = np.random.default_rng(11); rng2 = np.random.default_rng(23)   # rng2 is for the realistic extras, so the first stream (and the trains made from it) stays as it was
 T0 = time.time()
 def log(*a): print(f'[{time.time() - T0:6.1f}s]', *a, flush=True)
 
@@ -240,9 +241,37 @@ else:
         else:
             slab('town', 'town_roof', x - w / 2 - 0.3, x + w / 2 + 0.3, h, h + 0.5, z - d / 2 - 0.3, z + d / 2 + 0.3)
             slab('town', 'town_roof', x - 2, x + 2, h + 0.5, h + 2.6, z - 1.5, z + 1.5)                           # lift motor room on the flat roof
-    slab('town', 'asphalt', -640, 640, 0.0, 0.05, 17.0, 23.5)                                                     # road
-    slab('town', 'asphalt', BX - 40, BX + 40, 0.0, 0.05, -44.0, -26.5)                                            # station car park
-    for i in range(29):
+            if REAL:                                                                                              # a parapet round the roof, and plant on it: air handlers, ducts, sometimes a water tank
+                for sx in (-1, 1): slab('town', m, x + sx * (w / 2 + 0.05) - 0.18, x + sx * (w / 2 + 0.05) + 0.18, h + 0.5, h + 1.35, z - d / 2 - 0.2, z + d / 2 + 0.2)
+                for sz in (-1, 1): slab('town', m, x - w / 2 - 0.2, x + w / 2 + 0.2, h + 0.5, h + 1.35, z + sz * (d / 2 + 0.05) - 0.18, z + sz * (d / 2 + 0.05) + 0.18)
+                for _ in range(int(rng2.integers(2, 5))):
+                    ux, uz, uw, ud, uh = rng2.uniform(-w / 2 + 2, w / 2 - 2), rng2.uniform(-d / 2 + 2, d / 2 - 2), rng2.uniform(1.2, 3.2), rng2.uniform(1.0, 2.2), rng2.uniform(0.8, 1.6)
+                    if abs(ux) < 3.5 and abs(uz) < 2.6: continue
+                    slab('town', 'steel', x + ux - uw / 2, x + ux + uw / 2, h + 0.5, h + 0.5 + uh, z + uz - ud / 2, z + uz + ud / 2)
+                if rng2.random() < 0.3:
+                    tx, tz = x + rng2.choice((-1, 1)) * (w / 2 - 3), z + rng2.choice((-1, 1)) * (d / 2 - 3)
+                    cyl('town', 'wood', (tx, h + 2.2, tz), (tx, h + 5.0, tz), 1.5, seg=14); cyl('town', 'town_roof', (tx, h + 5.0, tz), (tx, h + 5.9, tz), 1.6, 0.1, seg=14)
+                    for a in range(4): ca, sa = math.cos(a * math.pi / 2 + 0.78), math.sin(a * math.pi / 2 + 0.78); beam('town', 'steel_dark', (tx + ca * 1.2, h + 0.5, tz + sa * 1.2), (tx + ca * 1.2, h + 2.2, tz + sa * 1.2), 0.14)
+        if REAL:                                                                                                  # a stone base course, and an awning over a shop on the street side of some
+            slab('town', 'stone', x - w / 2 - 0.12, x + w / 2 + 0.12, 0, 0.7, z - d / 2 - 0.12, z + d / 2 + 0.12)
+            if rng2.random() < 0.45:
+                ac = ('poster_a', 'poster_b', 'poster_c', 'door_green')[int(rng2.integers(4))]; aw = min(w * 0.6, 9.0); ax = x + rng2.uniform(-1, 1) * (w - aw) / 2 * 0.6
+                box('town', ac, (ax, 3.0, z + d / 2 + 0.75), (aw, 0.08, 1.6), rot=rotx(0.32)); slab('town', 'glass_dark', ax - aw / 2 + 0.3, ax + aw / 2 - 0.3, 0.75, 2.7, z + d / 2, z + d / 2 + 0.08)
+    if REAL:                                                                                                     # more of the town behind, lower and further off, so it does not end after one street
+        for k in range(60):
+            w, d, h = rng2.uniform(10, 22), rng2.uniform(9, 15), rng2.uniform(6, 13)
+            x, z = rng2.uniform(-330, 330), rng2.uniform(-190, -100)
+            if any(abs(x - a) < (w + c) / 2 + 3 and abs(z - b) < (d + e) / 2 + 3 for a, b, c, e in TOWN): continue
+            TOWN.append((x, z, w, d)); m = ('town_a', 'town_b', 'town_c')[k % 3]
+            slab('town', m, x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2)
+            rise = d * 0.3; ang = math.atan2(rise, d / 2); L = math.hypot(rise, d / 2) + 0.5
+            for sz in (-1, 1): box('town', 'town_tile' if k % 2 else 'slate', (x, h + rise / 2 + 0.05, z + sz * d / 4), (w + 0.8, 0.25, L), rot=rotx(sz * ang))
+            for ex in (-1, 1): G('town').add([(x + ex * w / 2, h, z - d / 2), (x + ex * w / 2, h, z + d / 2), (x + ex * w / 2, h + rise, z)], [(0, 1, 2)], m)
+            slab('town', m, x - w * 0.25 - 0.45, x - w * 0.25 + 0.45, h, h + rise + 1.3, z - 0.45, z + 0.45)
+    if not REAL:                                                                                                 # (the realistic look paints the road and car park into the ground instead, where they take its sharper shadows)
+        slab('town', 'asphalt', -640, 640, 0.0, 0.05, 17.0, 23.5)                                                 # road
+        slab('town', 'asphalt', BX - 40, BX + 40, 0.0, 0.05, -44.0, -26.5)                                        # station car park
+    for i in range(29 if not REAL else 0):
         for z0, z1 in ((-31.5, -26.9), (-43.6, -39.0)): slab('town', 'white', BX - 39 + i * 2.7 - 0.05, BX - 39 + i * 2.7 + 0.05, 0.05, 0.06, z0, z1)
 
     # --- overhead line: portals every 50 m, a contact wire and a sagging messenger wire over each track
@@ -342,7 +371,22 @@ else:
     def tree(x, z, h):
         cyl('trees', 'trunk', (x, 0, z), (x, h * 0.55, z), 0.22 * h / 9, 0.14 * h / 9, seg=6, cap0=False)
         if CARTOON: blob('trees', 'leaf', (x, h * 0.72, z), h * 0.36, sy=1.0, seg=12, rings=8); return
+        if REAL: rng.uniform(size=15); return crown(x, z, h)                                                       # (draws kept, so the first random stream runs on as before)
         for _ in range(3): blob('trees', 'leaf', (x + rng.uniform(-1, 1) * h * 0.12, h * rng.uniform(0.62, 0.8), z + rng.uniform(-1, 1) * h * 0.12), h * rng.uniform(0.24, 0.33), sy=rng.uniform(0.75, 1.0))
+    def crown(x, z, h, conifer=None):
+        """A fuller tree: boughs leaving the trunk, and a crown built from many overlapping masses of leaf; or a conifer of stacked skirts."""
+        if conifer is None: conifer = rng2.random() < 0.16
+        if conifer:
+            for i in range(6):
+                y0 = h * (0.16 + 0.135 * i); r = h * 0.2 * (1 - i / 6.6); cyl('trees', 'bush', (x, y0, z), (x, y0 + h * 0.2, z), r, r * 0.12, seg=9, cap1=False, phase=rng2.uniform(0, 1))
+            return
+        top = h * 0.5
+        for _ in range(3):                                                                                         # boughs
+            a = rng2.uniform(0, 6.28); beam('trees', 'trunk', (x, top * rng2.uniform(0.75, 1.0), z), (x + math.cos(a) * h * 0.2, h * rng2.uniform(0.6, 0.7), z + math.sin(a) * h * 0.2), 0.1 * h / 9)
+        blob('trees', 'leaf', (x, h * 0.74, z), h * 0.27, sy=0.9, seg=10, rings=6)
+        for i in range(int(rng2.integers(6, 10))):
+            a = rng2.uniform(0, 6.28); rr = h * rng2.uniform(0.12, 0.3); yy = h * rng2.uniform(0.56, 0.9)
+            blob('trees', 'leaf', (x + math.cos(a) * rr, yy, z + math.sin(a) * rr), h * rng2.uniform(0.13, 0.22) * (1.15 - 0.5 * abs(yy / h - 0.7) / 0.2), sy=rng2.uniform(0.7, 0.95), seg=8, rings=5)
     for _ in range(400):
         if len(TREES) >= 90: break
         x = rng.uniform(-520, 520); z = rng.choice([rng.uniform(27, 110), rng.uniform(-135, -14)])
@@ -359,6 +403,62 @@ else:
                 if rng.random() < 0.7:
                     for q in np.arange(x, x + L, 1.1): blob('trees', 'bush', (e * q, rng.uniform(0.6, 0.95), s * (9.3 + rng.uniform(-0.3, 0.3))), rng.uniform(0.8, 1.25), sy=0.85, seg=7, rings=4)
                 x += L + rng.uniform(0, 14)
+    if REAL:
+        def clear(x, z, gap=6.5):
+            if -PB - 12 < z < 27.5: return False
+            if 27.5 <= z < 88 and abs(x) < 210: return False                                                    # keep the usual views of the station open
+            if z < 0 and (abs(x) < PL + 6 and z > -30 or (abs(x - BX) < 46 and z > -48)): return False
+            if any(abs(x - a) < c / 2 + 3.5 and abs(z - b) < e / 2 + 3.5 for a, b, c, e in TOWN): return False
+            return all(math.hypot(x - a, z - b) >= gap for a, b in TREES)
+        for _ in range(900):                                                                                       # many more trees: among the buildings, in clumps over the fields, and far out toward the hills
+            if len(TREES) >= 300: break
+            far = rng2.random() < 0.45
+            x, z = (rng2.uniform(-950, 950), rng2.choice([rng2.uniform(110, 520), rng2.uniform(-560, -150)])) if far else (rng2.uniform(-520, 520), rng2.choice([rng2.uniform(30, 115), rng2.uniform(-150, -14)]))
+            if not clear(x, z): continue
+            TREES.append((x, z)); crown(x, z, rng2.uniform(8, 17))
+            for _ in range(int(rng2.integers(0, 4))):                                                              # trees keep company
+                cx, cz = x + rng2.uniform(-14, 14), z + rng2.uniform(-14, 14)
+                if clear(cx, cz, 5.0): TREES.append((cx, cz)); crown(cx, cz, rng2.uniform(6, 14))
+        for z0 in (28.6, 112.0, -112.0):                                                                           # hedges: along the far side of the road, and along the first field boundaries
+            x = -620.0
+            while x < 620:
+                L = rng2.uniform(14, 60)
+                if z0 > 100 or abs(z0) > 100 or abs(x + L / 2) > 150 or rng2.random() < 0.45:
+                    near = abs(z0) < 100                                                                              # the roadside hedge is seen close to: smaller, rounder clumps
+                    for q in np.arange(x, x + L, 0.8 if near else 1.15): blob('trees', 'bush', (q, rng2.uniform(0.5, 0.68) if near else rng2.uniform(0.55, 0.8), z0 + rng2.uniform(-0.2, 0.2)), rng2.uniform(0.62, 0.86) if near else rng2.uniform(0.85, 1.2), sy=0.95 if near else 0.85, seg=10 if near else 7, rings=6 if near else 4)
+                x += L + rng2.uniform(3, 18)
+        # --- street and lineside furniture
+        for x in np.arange(-300, 301, 40.0):                                                                       # bollards and a litter bin by each street lamp
+            for dx in (-1.5, 1.5): cyl('detail', 'steel_dark', (x + dx, 0, 16.6), (x + dx, 0.9, 16.6), 0.09, seg=8)
+        SBX = 58.0                                                                                                # a bus shelter on the footpath, with a stop flag
+        for x in (SBX - 2.2, SBX + 2.2): slab('detail', 'steel_dark', x - 0.05, x + 0.05, 0, 2.5, 15.3, 15.4)
+        slab('detail', 'glass_dark', SBX - 2.2, SBX + 2.2, 0.3, 2.3, 15.3, 15.34); slab('detail', 'canopy_roof', SBX - 2.5, SBX + 2.5, 2.5, 2.6, 15.1, 16.7); box('detail', 'wood', (SBX, 0.5, 15.65), (3.2, 0.07, 0.4))
+        for dx in (-1.3, 1.3): slab('detail', 'steel_dark', SBX + dx - 0.04, SBX + dx + 0.04, 0, 0.5, 15.5, 15.8)
+        slab('detail', 'steel', SBX + 4 - 0.04, SBX + 4 + 0.04, 0, 3.0, 16.5, 16.58); box('detail', 'sign_blue', (SBX + 4, 2.75, 16.54), (0.5, 0.5, 0.05))
+        for x, m in ((-120, 'sign_blue'), (95, 'sign_blue'), (-230, 'white'), (240, 'white')):                     # road signs
+            slab('detail', 'steel', x - 0.04, x + 0.04, 0, 2.6, 24.0, 24.08); box('detail', m, (x, 2.3, 23.98), (0.9, 0.6, 0.04))
+        for i in range(7):                                                                                         # cycle stands by the station entrance, some with a bicycle
+            x = BX + 9.5 + i * 0.9; z = BZ - 9.6
+            for dz in (-0.45, 0.45): slab('detail', 'steel', x - 0.025, x + 0.025, 0, 0.85, z + dz - 0.025, z + dz + 0.025)
+            slab('detail', 'steel', x - 0.025, x + 0.025, 0.8, 0.85, z - 0.45, z + 0.45)
+            if rng2.random() < 0.6:
+                c = ('car_red', 'car_blue', 'car_black', 'car_green')[int(rng2.integers(4))]
+                for dz in (-0.52, 0.52): cyl('detail', 'tyre', (x + 0.16, 0.34, z + dz), (x + 0.2, 0.34, z + dz), 0.34, seg=12)
+                beam('detail', c, (x + 0.18, 0.36, z - 0.52), (x + 0.18, 0.85, z - 0.1), 0.04); beam('detail', c, (x + 0.18, 0.85, z - 0.1), (x + 0.18, 0.36, z + 0.52), 0.04); beam('detail', c, (x + 0.18, 0.85, z - 0.1), (x + 0.18, 0.8, z + 0.42), 0.04)
+        # a signal box beside the line at the west end: brick below, a glazed cabin above
+        GX, GZ = -(PL + 46.0), -11.4
+        slab('building', 'brick', GX - 4.5, GX + 4.5, 0, 3.4, GZ - 2.4, GZ + 2.4); slab('building', 'white', GX - 4.7, GX + 4.7, 3.4, 3.6, GZ - 2.6, GZ + 2.6); slab('building', 'door_green', GX - 4.5, GX + 4.5, 3.6, 4.5, GZ - 2.4, GZ + 2.4)
+        slab('building', 'glass_dark', GX - 4.4, GX + 4.4, 4.5, 6.1, GZ - 2.3, GZ + 2.3); slab('building', 'white', GX - 4.6, GX + 4.6, 6.1, 6.25, GZ - 2.5, GZ + 2.5)
+        for k in range(7):
+            x = GX - 4.5 + 9 * k / 6
+            for sz in (-1, 1): slab('building', 'white', x - 0.06, x + 0.06, 4.5, 6.1, GZ + sz * 2.4 - 0.06, GZ + sz * 2.4 + 0.06)
+        for sz in (-1, 1): box('building', 'slate', (GX, 6.95, GZ + sz * 1.45), (9.8, 0.14, 3.3), rot=rotx(sz * 0.44))
+        for ex in (-1, 1): G('building').add([(GX + ex * 4.5, 6.25, GZ - 2.5), (GX + ex * 4.5, 6.25, GZ + 2.5), (GX + ex * 4.5, 7.6, GZ)], [(0, 1, 2) if ex > 0 else (0, 2, 1)], 'white')
+        for i in range(9): slab('building', 'concrete', GX + 4.5, GX + 5.6, 0, 3.5 * (9 - i) / 10, GZ - 0.36 * (i + 1), GZ - 0.36 * i)   # outside stair: solid steps up to the cabin door
+        slab('building', 'concrete', GX + 4.5, GX + 5.6, 0, 3.5, GZ, GZ + 1.2)
+        for z, y in ((GZ + 1.2, 3.5), (GZ, 3.5), (GZ - 3.24, 0.35)): slab('building', 'steel_dark', GX + 5.54, GX + 5.6, y, y + 1.0, z - 0.03, z + 0.03)
+        beam('building', 'steel_dark', (GX + 5.57, 4.5, GZ + 1.2), (GX + 5.57, 4.5, GZ), 0.03); beam('building', 'steel_dark', (GX + 5.57, 4.5, GZ), (GX + 5.57, 1.35, GZ - 3.24), 0.03)
+        slab('building', 'glass_dark', GX - 2.5, GX - 1.3, 1.2, 2.4, GZ + 2.4, GZ + 2.46); slab('building', 'door_green', GX + 1.5, GX + 2.5, 0, 2.2, GZ + 2.4, GZ + 2.46)
     for x in np.arange(BX - 39, BX + 40, 1.3):                                                                    # a clipped hedge round the car park
         for zc in (-45.0,): blob('trees', 'bush', (x, 0.7, zc + rng.uniform(-0.1, 0.1)), 0.95, sy=0.8, seg=7, rings=4)
 
@@ -825,7 +925,7 @@ for poly, w in zip(pme.polygons, want * 2):
 pme.update()
 
 # ----------------------------------------------------------------------------- light: physically based sky plus a sun lamp matched to it
-SUN_EL, SUN_AZ = math.radians(float(os.environ.get('SUN_EL', 52 if WOOD else 46 if CARTOON else 19))), math.radians(float(os.environ.get('SUN_AZ', 47)))   # azimuth measured from +z (viewer's side) toward +x
+SUN_EL, SUN_AZ = math.radians(float(os.environ.get('SUN_EL', 52 if WOOD else 46 if CARTOON else 31))), math.radians(float(os.environ.get('SUN_AZ', 47)))   # azimuth measured from +z (viewer's side) toward +x
 sun_dir = np.array([math.sin(SUN_AZ) * math.cos(SUN_EL), math.sin(SUN_EL), math.cos(SUN_AZ) * math.cos(SUN_EL)])  # three.js coords, pointing at the sun
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.threads_mode = 'AUTO'
 sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 2; sc.cycles.caustics_reflective = False; sc.cycles.caustics_refractive = False
@@ -880,6 +980,47 @@ else:
     cal.hide_render = True
     for o in SCENERY: o.hide_render = KEEP[o.name]
 
+    # --- the sky as a panorama with clouds (no sun disc): the viewer's backdrop and what shiny things mirror. Rendered again whenever the sun has moved.
+    sky_json = os.path.join(OUT, 'sky.json'); have = json.load(open(sky_json)) if os.path.exists(sky_json) else None
+    if REAL and not (have and abs(have.get('sunEl', 19) - math.degrees(SUN_EL)) < 0.01 and (have['quality'] == 'final' or not FINAL)):
+        t = time.time()
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2300)); cslab = bpy.context.object; cslab.scale = (60000, 60000, 1400)     # a slab of procedural cloud
+        cm = bpy.data.materials.new('cloud'); cm.use_nodes = True; cn = cm.node_tree; cn.nodes.clear()
+        vol = cn.nodes.new('ShaderNodeVolumePrincipled'); mo = cn.nodes.new('ShaderNodeOutputMaterial'); cn.links.new(vol.outputs[0], mo.inputs['Volume'])
+        tc = cn.nodes.new('ShaderNodeTexCoord'); mp = cn.nodes.new('ShaderNodeMapping'); cn.links.new(tc.outputs['Object'], mp.inputs[0]); mp.inputs['Scale'].default_value = (60000 / 2600, 60000 / 2600, 1400 / 1500)
+        nz1 = cn.nodes.new('ShaderNodeTexNoise'); nz1.inputs['Scale'].default_value = 1.0; nz1.inputs['Detail'].default_value = 7; nz1.inputs['Roughness'].default_value = 0.58; cn.links.new(mp.outputs[0], nz1.inputs['Vector'])
+        nz2 = cn.nodes.new('ShaderNodeTexNoise'); nz2.inputs['Scale'].default_value = 0.22; nz2.inputs['Detail'].default_value = 2; cn.links.new(mp.outputs[0], nz2.inputs['Vector'])
+        sep = cn.nodes.new('ShaderNodeSeparateXYZ'); cn.links.new(tc.outputs['Object'], sep.inputs[0])
+        def mnode(op, a_=None, b_=None):
+            x = cn.nodes.new('ShaderNodeMath'); x.operation = op
+            for i, v in enumerate((a_, b_)):
+                if v is None: continue
+                if isinstance(v, (int, float)): x.inputs[i].default_value = v
+                else: cn.links.new(v, x.inputs[i])
+            return x.outputs[0]
+        hgt = mnode('ADD', sep.outputs['Z'], 0.5)                                                    # 0 at the cloud base, 1 at the top
+        base = cn.nodes.new('ShaderNodeMapRange'); base.interpolation_type = 'SMOOTHSTEP'; cn.links.new(hgt, base.inputs[0]); base.inputs[1].default_value = 0.0; base.inputs[2].default_value = 0.12
+        topr = cn.nodes.new('ShaderNodeMapRange'); topr.interpolation_type = 'SMOOTHSTEP'; cn.links.new(hgt, topr.inputs[0]); topr.inputs[1].default_value = 0.25; topr.inputs[2].default_value = 1.0; topr.inputs[3].default_value = 0.0; topr.inputs[4].default_value = 0.26
+        cover = mnode('ADD', mnode('MULTIPLY', nz1.outputs['Fac'], 0.72), mnode('MULTIPLY', nz2.outputs['Fac'], 0.42))
+        dens = mnode('MAXIMUM', mnode('MULTIPLY', mnode('MULTIPLY', mnode('SUBTRACT', cover, mnode('ADD', 0.645, topr.outputs[0])), base.outputs[0]), 0.1), 0.0)
+        cn.links.new(dens, vol.inputs['Density']); vol.inputs['Anisotropy'].default_value = 0.0; vol.inputs['Color'].default_value = (1, 1, 1, 1); cslab.data.materials.append(cm)   # thick, isotropic and many bounces: that is what makes clouds bright
+        sc.cycles.volume_step_rate = 4; sc.cycles.volume_max_steps = 256; sc.cycles.volume_bounces = 32; sc.cycles.max_bounces = 64
+        sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = (3072, 1536, 100) if FINAL else (1024, 512, 100)
+        pcam = bpy.data.objects.new('pano', bpy.data.cameras.new('pano')); sc.collection.objects.link(pcam); pcam.data.type = 'PANO'; pcam.data.panorama_type = 'EQUIRECTANGULAR'; pcam.data.clip_end = 200000
+        pcam.location = (0, 0, 40); pcam.rotation_euler = (math.radians(90), 0, math.radians(-90)); sc.camera = pcam   # image centre looks along +x, matching three.js equirect lookups
+        for o in SCENERY: o.hide_render = True
+        sc.cycles.samples = 64 if FINAL else 20; sc.render.image_settings.file_format = 'OPEN_EXR'
+        sc.render.filepath = os.path.join(OUT, '_sky.exr'); bpy.ops.render.render(write_still=True)
+        skyimg = bpy.data.images.load(sc.render.filepath); pano = np.array(skyimg.pixels[:], dtype=np.float32).reshape(skyimg.size[1], skyimg.size[0], 4)[::-1, :, :3].copy()
+        hh = pano.shape[0] // 2; lum = (pano[hh - 1::-1][:pano.shape[0] - hh] @ np.array([0.2126, 0.7152, 0.0722], np.float32))[..., None]
+        pano[hh:] = lum * 0.3 * np.array([0.9, 1.0, 0.7], np.float32)                               # below the horizon: a dim green-grey, standing in for the land in reflections
+        SKY_K = 1.0 / float(np.percentile(pano, 99.7)); out8 = np.clip(pano * SKY_K, 0, 1); out8 = np.where(out8 <= 0.0031308, out8 * 12.92, 1.055 * np.power(out8, 1 / 2.4) - 0.055)
+        Image.fromarray((out8 * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, 'sky.jpg'), quality=93, subsampling=0)
+        os.remove(sc.render.filepath); json.dump({'skyScale': SKY_K, 'quality': 'final' if FINAL else 'draft', 'sunEl': math.degrees(SUN_EL)}, open(sky_json, 'w'))
+        bpy.data.objects.remove(cslab); bpy.data.objects.remove(pcam); sc.cycles.max_bounces = 6
+        for o in SCENERY: o.hide_render = KEEP[o.name]
+        log('sky panorama with clouds', pano.shape, f'{time.time() - t:.0f}s', 'scale', round(SKY_K, 4))
+
 # ----------------------------------------------------------------------------- weather: each one is a complete lighting set-up, baked separately
 WEATHERS = os.environ.get('WEATHERS', 'sunny,night,rain').split(',')
 MOON_EL, MOON_AZ = math.radians(38), math.radians(-58)
@@ -892,7 +1033,7 @@ if WOOD:
           'night': dict(world=((1.0, 0.80, 0.55), 0.012), sun=None, lamp=0.012, pendant=float(os.environ.get('PENDANT', 2.6e6)))}
 else:
     n_amb, n_moon, r_amb = ((0.05, 0.07, 0.16), 0.36, (0.42, 0.46, 0.52)) if CARTOON else ((0.020, 0.030, 0.058), 0.17, (0.26, 0.28, 0.31))
-    WX = {'sunny': dict(world=None, sun=(sun_dir, sun_e, tuple(float(c) for c in sun_rgb / sun_rgb.max()), 0.9), lamp=1.0, pendant=0.0),
+    WX = {'sunny': dict(world=None, sun=(sun_dir, sun_e, tuple(float(c) for c in sun_rgb / sun_rgb.max()), 0.9), lamp=0.35 if REAL else 1.0, pendant=0.0),
           'night': dict(world=(n_amb, 1.0), sun=(moon_dir, n_moon / 0.3183, (0.62, 0.74, 1.0), 1.6), lamp=2.5, pendant=0.0),      # moonlight, and the lamps count for much more
           'rain': dict(world=(r_amb, 1.0), sun=None, lamp=1.5, pendant=0.0)}                                                     # an even grey sky
 NOW = {}
@@ -923,7 +1064,7 @@ TEX = ['platform', 'canopy', 'building', 'town']                                
 for name in TEX: unwrap(OBJ[name], 0.003); log('unwrapped', name)
 
 # ----------------------------------------------------------------------------- bake
-RES = {'ground': 4096, 'platform': 2048, 'canopy': 2048, 'building': 2048, 'town': 1024}
+RES = {'ground': 4096, 'platform': 4096, 'canopy': 2048, 'building': 4096, 'town': 2048} if REAL else {'ground': 4096, 'platform': 2048, 'canopy': 2048, 'building': 2048, 'town': 1024}
 RES = {n: (r if FINAL else max(256, r // 4)) for n, r in RES.items()}
 SPP, SPP_SUN = (80, 24) if FINAL else (40, 16)
 SUNMAP = ('ground', 'platform')                                                                   # surfaces a train can shade also store how much of their light is direct sun
@@ -995,7 +1136,7 @@ for key, t in TRAINS.items():
     export([OBJ[g] for g in t['cars'].values()], os.path.join(OUT, 'trains', key + '.glb'))
 sky_info = json.load(open(os.path.join(OUT, 'sky.json'))) if os.path.exists(os.path.join(OUT, 'sky.json')) else {'skyScale': 1.0}
 meta = {'style': STYLE, 'quality': 'final' if FINAL else 'draft', 'weathers': WEATHERS, 'moonDirection': [float(x) for x in moon_dir], 'canopy': [] if WOOD else [[s * 4.1, s * 11.8, x0 - 0.8, x1 + 0.8] for s, (x0, x1) in CANOPY.items()], 'sunDirection': [float(x) for x in sun_dir], 'sunColor': [float(c) for c in (sun_rgb * EXPO)], 'skyScale': sky_info['skyScale'],
-        'groundExtent': [EXT_X, EXT_Z], 'lightmaps': list(RES), 'sunMaps': list(SUNMAP), 'rail': RAIL, 'trackZ': TZ, 'platformY': PLAT_Y, 'platformHalf': PL,
+        'painted': REAL, 'groundExtent': [EXT_X, EXT_Z], 'lightmaps': list(RES), 'sunMaps': list(SUNMAP), 'rail': RAIL, 'trackZ': TZ, 'platformY': PLAT_Y, 'platformHalf': PL,
         'probes': {'x0': float(PX[0]), 'x1': float(PX[-1]), 'count': len(PX)},
         'lamps': [[round(float(v), 2) for v in p] for p in LAMPS], 'clock': CLOCK if WOOD else {'centre': [BX, PLAT_Y + 13.6, BZ], 'out': 3.34, 'r': 1.75}, **({'far': 152.0} if WOOD else {}),
         'signals': [{'x': e * (PL + 22), 'z': s * 4.75, 'y': 4.85, 'track': 1 if s > 0 else 0} for e in (-1, 1) for s in (-1, 1)],
