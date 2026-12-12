@@ -887,22 +887,22 @@ function updateTrains(dt) {
   if ($('status').textContent !== text) $('status').textContent = text;
 }
 
-/* ---------------------------------------------------------------- sound: all synthesised, no audio files
+/* ---------------------------------------------------------------- sound: synthesised, except the horns, which are recordings
    Each track has a voice: rail rumble and roar that follow speed, wheel beats over rail joints, an engine (a diesel throb or an
    electric whine), brakes, and a horn. A voice is placed by where its train is: quieter with distance, panned left or right of
    the camera, and its horn bends in pitch as the train passes. Everything is rolled off above 7 kHz so nothing is harsh. */
-const HORNS = {
-  amtrak: { notes: [311.1, 370.0, 415.3, 493.9, 622.3], gain: 0.085 },     // the five-chime chord of American passenger trains
-  aussie: { notes: [233.1, 293.7, 349.2], gain: 0.11 },                      // a lower three-note chord
-  shinkansen: { notes: [392.0, 493.9], gain: 0.1, type: 'triangle' },        // a softer, rounder two-note horn
-  euro: { notes: [370.0, 466.2], gain: 0.1 },
-  china: { notes: [277.2, 349.2, 415.3], gain: 0.1 },
-  suburban: { notes: [415.3, 523.3], gain: 0.085 },
-  british: { notes: [440.0, 349.2], gain: 0.12, seq: true },                 // the British two-tone: high, then low
-  toy: { notes: [784.0, 987.8], gain: 0.06, type: 'sine' },                 // the wooden set: a little two-note toot
-  whistle: { notes: [698.5, 880.0, 1046.5], gain: 0.07, type: 'triangle', breath: true },   // a steam chime whistle, with the hiss of the steam itself
+const HORNS = {                                             // recordings of real horns, in sounds/ (credits in sounds/CREDITS.md)
+  amtrak: { file: 'k5la', gain: 0.5 },                                       // Nathan AirChime K5LA, the five-chime horn of American passenger trains
+  aussie: { file: 'k5la', gain: 0.5, rate: 0.92 },
+  suburban: { file: 'k5la', gain: 0.4, rate: 1.1 },
+  euro: { file: 'k5la', gain: 0.42, rate: 1.16 },
+  china: { file: 'k5la', gain: 0.45, rate: 1.05 },
+  shinkansen: { file: 'k5la', gain: 0.36, rate: 1.24 },
+  british: { file: 'k5la', gain: 0.45, seq: [1.12, 0.9] },                   // the British two-tone: high, then low
+  whistle: { file: 'whistle', gain: 0.4 },                                   // the whistle of a Prussian P 8 steam locomotive
+  toy: { notes: [784.0, 987.8], gain: 0.06, type: 'sine' },                 // the wooden set: a little two-note toot, made here
 };
-const sound = { on: true, ctx: null, voices: null, master: null, verb: null };
+const sound = { on: true, ctx: null, voices: null, master: null, verb: null, hornBuf: {} };
 function noiseBuffer(ctx, seconds, kind) {
   const sr = ctx.sampleRate, n = Math.floor(sr * seconds), F = 8192, buf = ctx.createBuffer(2, n, sr);
   for (let ch = 0; ch < 2; ch++) {
@@ -929,23 +929,22 @@ function makeAmbience(ctx, master, verb, bufs) {
   const filter = (type, f, q, to) => { const k = ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; k.Q.value = q; k.connect(to); return k; };
   const loop = (buf, to, rate = 1) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, R() * buf.duration); return s; };
   const lfo = (hz, depth, param) => { const o = ctx.createOscillator(); o.frequency.value = hz; o.connect(gain(depth, param)); o.start(); };
-  const outside = indoor ? filter('lowpass', 850, 0.5, gain(1.7, master)) : gain(2.2, master);       // from beyond the window everything arrives dulled
+  const outside = indoor ? filter('lowpass', 850, 0.5, gain(1.7, master)) : filter('lowpass', 3800, 0.5, gain(2.0, master));       // from beyond the window everything arrives dulled
   const L = {}; for (const n of ['sunny', 'night', 'rain']) { L[n] = gain(0, outside); L[n].connect(gain(indoor ? 0.1 : 0.4, verb)); }
   const place = (to, width = 0.85, level = 1) => { const p = ctx.createStereoPanner(); p.pan.value = (R() * 2 - 1) * width; p.connect(gain(level, to)); return p; };
   // --- beds
   const wind = filter('bandpass', 320, 0.8, gain(0.034, L.sunny)); loop(bufs.pink, wind, 0.7); lfo(0.13, 70, wind.frequency);
-  const leaves = gain(0.007, L.sunny); loop(bufs.pink, filter('highpass', 2600, 0.5, leaves), 1.1); lfo(0.083, 0.005, leaves.gain); lfo(0.21, 0.002, leaves.gain);
+  const leaves = gain(0.009, L.sunny); loop(bufs.pink, filter('bandpass', 1500, 0.5, leaves), 1.1); lfo(0.083, 0.005, leaves.gain); lfo(0.21, 0.002, leaves.gain);
   loop(bufs.brown, filter('lowpass', 110, 0.6, gain(0.05, L.sunny)), 0.8);                          // the town, a long way off
   const air = filter('bandpass', 230, 0.7, gain(0.024, L.night)); loop(bufs.pink, air, 0.6); lfo(0.07, 50, air.frequency);
-  { const g = gain(0.0022, place(L.night, 0.5)); const o = ctx.createOscillator(); o.frequency.value = 3150; o.connect(g); o.start(); lfo(41, 0.0022, g.gain); }   // a far, steady trill of tree crickets
   const rainBus = gain(1, L.rain); lfo(0.06, 0.16, rainBus.gain); lfo(0.017, 0.12, rainBus.gain);   // the rain eases and comes on again
-  loop(bufs.white, filter('highpass', 3600, 0.5, gain(0.022, rainBus)));
+  loop(bufs.pink, filter('highpass', 2000, 0.5, gain(0.03, rainBus)));
   loop(bufs.pink, filter('bandpass', 1300, 0.35, gain(0.10, rainBus)), 1.2);
   const roof = filter('bandpass', 270, 0.5, gain(indoor ? 0.10 : 0.17, rainBus)); loop(bufs.brown, roof, 1.1); lfo(0.11, 40, roof.frequency);
   // --- single sounds
   const chirp = (to, t, dur, f0, f1, peak, type = 'sine') => {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(0.012, dur * 0.3)); g.gain.exponentialRampToValueAtTime(peak * 0.03, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + 0.012);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(0.03, dur * 0.35)); g.gain.exponentialRampToValueAtTime(peak * 0.05, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
     o.connect(g); g.connect(to); o.start(t); o.stop(t + dur + 0.03);
   };
   const soft = (to, t, dur, f0, f1, peak) => {              // a rounded note: doves and owls
@@ -956,15 +955,13 @@ function makeAmbience(ctx, master, verb, bufs) {
   const tick = (to, t, f, q, len, peak) => { const s = ctx.createBufferSource(), k = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = bufs.white; k.type = 'bandpass'; k.frequency.value = f; k.Q.value = q;
     g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); s.connect(k); k.connect(g); g.connect(to); s.start(t, R() * 1.5); s.stop(t + len + 0.01); };
   const SONGS = {                                           // each returns how long the phrase lasts
-    tit: (to, t, p) => { const n = 2 + Math.floor(R() * 3), f = 4000 + R() * 500; for (let i = 0; i < n; i++) { chirp(to, t + i * 0.36, 0.13, f, f * 0.96, p); chirp(to, t + i * 0.36 + 0.17, 0.14, f * 0.78, f * 0.76, p); } return n * 0.36; },
-    warble: (to, t, p) => { let u = t, f = 2300 + R() * 700; const n = 5 + Math.floor(R() * 5); for (let i = 0; i < n; i++) { const d = 0.07 + R() * 0.12, f1 = Math.min(3600, Math.max(1700, f * (0.8 + R() * 0.45))); chirp(to, u, d, f, f1, p * (0.7 + R() * 0.3)); f = f1 * (0.9 + R() * 0.25); u += d + 0.02 + R() * 0.07; } return u - t; },
-    trill: (to, t, p) => { const n = 8 + Math.floor(R() * 9), f = 4800 + R() * 700; for (let i = 0; i < n; i++) chirp(to, t + i / 17, 0.032, f, f * 0.72, p * 0.8 * Math.min(1, 0.4 + i / 4)); return n / 17; },
-    cheep: (to, t, p) => { const n = 1 + Math.floor(R() * 3); for (let i = 0; i < n; i++) { chirp(to, t + i * 0.24, 0.05, 2900, 4100, p); chirp(to, t + i * 0.24 + 0.05, 0.07, 4100, 2700, p); } return n * 0.24; },
+    warble: (to, t, p) => { let u = t, f = 1900 + R() * 500; const n = 3 + Math.floor(R() * 4); for (let i = 0; i < n; i++) { const d = 0.11 + R() * 0.14, f1 = Math.min(2700, Math.max(1500, f * (0.82 + R() * 0.4))); chirp(to, u, d, f, f1, p * (0.7 + R() * 0.3)); f = f1 * (0.92 + R() * 0.2); u += d + 0.05 + R() * 0.1; } return u - t; },
+    pipe: (to, t, p) => { const f = 1650 + R() * 350, n = 2 + Math.floor(R() * 2); for (let i = 0; i < n; i++) soft(to, t + i * 0.5, 0.3, f * (i % 2 ? 0.84 : 1), f * (i % 2 ? 0.82 : 1.03), p * 0.8); return n * 0.5; },
     dove: (to, t, p) => { soft(to, t, 0.3, 470, 455, p * 1.5); soft(to, t + 0.42, 0.62, 500, 455, p * 1.8); soft(to, t + 1.2, 0.3, 465, 445, p * 1.4); return 1.6; },
   };
-  const LEVEL = { sunny: 1, night: 1.7, rain: 0.62 };
-  const singers = ['warble', 'tit', 'trill', 'cheep', 'warble', 'dove', 'cheep', 'tit'].map((kind) => ({ kind, to: place(L.sunny, 0.9, 0.35 + R() * 0.65), at: 1 + R() * 8, rest: kind === 'dove' ? 9 : 3 }));
-  const crickets = [4300, 4620, 4960, 4450].map((f, i) => { const g = gain(0, place(L.night, 0.9, 0.5 + R() * 0.5)); const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(); return { g, at: 0.5 + i, period: 0.5 + R() * 0.22, until: 8 + R() * 10 }; });
+  const LEVEL = { sunny: 1, night: 1.3, rain: 0.62 };
+  const singers = ['warble', 'pipe', 'dove'].map((kind, i) => ({ kind, to: place(L.sunny, 0.9, 0.3 + R() * 0.4), at: 4 + i * 9 + R() * 12, rest: kind === 'dove' ? 50 : 30 }));   // a few birds, far off, each quiet for a long while between phrases
+  const crickets = [3350, 3720].map((f, i) => { const g = gain(0, place(L.night, 0.9, 0.5 + R() * 0.5)); const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(); return { g, at: 0.5 + i, period: 0.5 + R() * 0.22, until: 8 + R() * 10 }; });
   const owlTo = place(L.night, 0.6, 1); let owlAt = 9 + R() * 14, dripAt = 0, tapAt = 0, tockAt = 0, tock = 0, started = now();
   const room = gain(1, master);
   return {
@@ -972,22 +969,22 @@ function makeAmbience(ctx, master, verb, bufs) {
     update(w) {                                              // w: how much of each weather is showing
       const t = now(), el = t - started;
       for (const n in L) L[n].gain.setTargetAtTime(w[n] * LEVEL[n], t, 0.6);
-      if (w.sunny > 0.05) for (const s of singers) if (el > s.at) { const len = SONGS[s.kind](s.to, t + 0.05, 0.02 + R() * 0.014); s.at = el + len + s.rest * (0.5 + R() * 1.6) + (R() < 0.25 ? 6 + R() * 10 : 0); }
+      if (w.sunny > 0.05) for (const s of singers) if (el > s.at) { const len = SONGS[s.kind](s.to, t + 0.05, 0.013 + R() * 0.008); s.at = el + len + (R() < 0.25 ? 2.5 + R() * 3 : s.rest * (0.6 + R() * 1.4)); }
       if (w.night > 0.05) {
         for (const c of crickets) {
           while (c.at < el + 0.5) {                          // three quick pulses make one chirp
-            if (c.at > c.until) { c.at += 2 + R() * 7; c.until = c.at + 6 + R() * 16; continue; }
-            let u = started + c.at; if (u > t) for (let j = 0; j < 3; j++) { c.g.gain.setValueAtTime(0, u); c.g.gain.linearRampToValueAtTime(0.011, u + 0.006); c.g.gain.linearRampToValueAtTime(0, u + 0.021); u += 0.034; }
+            if (c.at > c.until) { c.at += 5 + R() * 14; c.until = c.at + 5 + R() * 12; continue; }
+            let u = started + c.at; if (u > t) for (let j = 0; j < 3; j++) { c.g.gain.setValueAtTime(0, u); c.g.gain.linearRampToValueAtTime(0.0055, u + 0.008); c.g.gain.linearRampToValueAtTime(0, u + 0.024); u += 0.036; }
             c.at += c.period * (0.97 + R() * 0.06);
           }
         }
         if (el > owlAt) { owlAt = el + 26 + R() * 55; const f = 330 + R() * 30, u = t + 0.1; soft(owlTo, u, 0.34, f, f * 0.96, 0.045); soft(owlTo, u + 0.62, 0.17, f, f * 0.97, 0.04); soft(owlTo, u + 0.86, 0.36, f * 1.02, f * 0.95, 0.045); soft(owlTo, u + 1.55, 0.7, f, f * 0.9, 0.045); }
       }
       if (w.rain > 0.05) {
-        if (el > dripAt) { dripAt = el + 0.08 + R() * 0.32; const f = 1100 + R() * 1700; chirp(place(L.rain, 0.9, 0.4 + R() * 0.6), t + 0.02, 0.04 + R() * 0.05, f, f * 0.68, 0.007 + R() * 0.012); }
-        if (el > tapAt) { tapAt = el + 0.03 + R() * 0.16; tick(indoor ? gain(0.6 * w.rain, room) : place(L.rain, 0.9, 0.5), t + 0.02, 2200 + R() * 3200, 2.5, 0.012 + R() * 0.02, 0.012 + R() * 0.02); }
+        if (el > dripAt) { dripAt = el + 0.2 + R() * 0.7; const f = 650 + R() * 900; chirp(place(L.rain, 0.9, 0.4 + R() * 0.6), t + 0.02, 0.04 + R() * 0.05, f, f * 0.68, 0.005 + R() * 0.008); }
+        if (el > tapAt) { tapAt = el + 0.05 + R() * 0.22; tick(indoor ? gain(0.6 * w.rain, room) : place(L.rain, 0.9, 0.5), t + 0.02, 1100 + R() * 1500, 1.8, 0.015 + R() * 0.02, 0.006 + R() * 0.01); }
       }
-      if (indoor && el > tockAt) { tockAt = Math.floor(el) + 1; tock ^= 1; tick(room, started + tockAt, tock ? 2500 : 1900, 5, 0.03, 0.03); }   // the clock on the wall
+      if (indoor && el > tockAt) { tockAt = Math.floor(el) + 1; tock ^= 1; tick(room, started + tockAt, tock ? 1500 : 1150, 4, 0.035, 0.016); }   // the clock on the wall
     },
     thunder(delay) {
       const t = now() + delay, len = 6 + R() * 4, near = 1 - delay / 4.5, s = ctx.createBufferSource(), k = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -996,9 +993,9 @@ function makeAmbience(ctx, master, verb, bufs) {
       for (let u = 0.5; u < len; u += 0.3 + R() * 0.5) g.gain.linearRampToValueAtTime(peak * Math.exp(-u / (len * 0.36)) * (0.45 + R() * 0.75), t + u);   // it rolls: swelling and falling as it dies away
       g.gain.linearRampToValueAtTime(0, t + len + 0.5);
       s.connect(k); k.connect(g); g.connect(L.rain); s.start(t, R() * 5); s.stop(t + len + 0.6);
-      if (near > 0.5) for (let i = 0; i < 5; i++) tick(L.rain, t + i * 0.035 + R() * 0.02, 900 + R() * 1400, 0.7, 0.18, 0.07 * near);                    // a close strike cracks first
+      if (near > 0.5) for (let i = 0; i < 5; i++) tick(L.rain, t + i * 0.035 + R() * 0.02, 450 + R() * 700, 0.7, 0.2, 0.055 * near);                    // a close strike cracks first
     },
-    calls(n, pan) { const to = ctx.createStereoPanner(); to.pan.value = pan; to.connect(gain(0.8, L.sunny)); let t = now() + 0.1; for (let i = 0; i < Math.min(6, n + 1); i++) { chirp(to, t, 0.05, 3100, 4300, 0.02); chirp(to, t + 0.05, 0.06, 4300, 2900, 0.02); t += 0.16 + R() * 0.5; } },
+    calls(n, pan) { if (R() < 0.6) return; const to = ctx.createStereoPanner(); to.pan.value = pan; to.connect(gain(0.6, L.sunny)); let t = now() + 0.1; for (let i = 0; i < Math.min(3, n); i++) { chirp(to, t, 0.09, 2100, 2600, 0.011); chirp(to, t + 0.1, 0.11, 2600, 1900, 0.011); t += 0.5 + R() * 0.9; } },   // most flocks pass in silence
   };
 }
 function thunder(delay) { if (sound.ctx && sound.on && sound.amb) sound.amb.thunder(delay); }
@@ -1012,7 +1009,7 @@ function initSound() {
   const loop = (buf, to, rate = 1) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, Math.random() * buf.duration); return s; };
   const osc = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; if (to) o.connect(to); o.start(); return o; };
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 14; comp.ratio.value = 3.5; comp.attack.value = 0.006; comp.release.value = 0.28;
-  comp.connect(filter('lowpass', 7000, 0.5, ctx.destination));
+  comp.connect(filter('lowpass', 5200, 0.5, ctx.destination));
   const master = sound.master = gain(0, comp);
   const ir = ctx.createBuffer(2, Math.floor(sr * 1.4), sr);                                        // a short, dark outdoor echo
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < d.length; i++) { lp += ((Math.random() * 2 - 1) - lp) * 0.22; d[i] = lp * Math.pow(1 - i / d.length, 3); } }
@@ -1023,20 +1020,30 @@ function initSound() {
     const pan = ctx.createStereoPanner(); pan.connect(master);
     const bus = gain(0, pan); bus.connect(verb);
     const far = gain(0, pan); far.connect(verb);                                                   // horns carry much further than wheel noise, so they get their own level
-    const v = { pan, bus, far, clack: 0, horns: [], hornBus: gain(1, filter('lowpass', 2300, 0.6, far)) };
+    const v = { pan, bus, far, clack: 0, horns: [], hornBus: gain(1, filter('lowpass', 3000, 0.5, far)) };
     v.rumble = gain(0, bus); loop(brown, filter('lowpass', 130, 0.7, v.rumble), 0.9);              // weight on the rails
     v.roarF = filter('bandpass', 520, 0.6, v.roar = gain(0, bus)); loop(pink, v.roarF);            // steel on steel, brighter with speed
     v.diesel = gain(0, filter('lowpass', 260, 0.9, bus));                                          // diesel: a low throb with an uneven beat
     v.d1 = osc('sawtooth', 42, v.diesel); v.d2 = osc('sawtooth', 63.5, gain(0.6, v.diesel)); loop(brown, gain(0.9, v.diesel), 1.3);
     v.beat = gain(0, v.diesel.gain); v.beatO = osc('sine', 9.5, v.beat);
-    v.whine = gain(0, filter('lowpass', 1800, 0.5, bus));                                          // electric: a soft rising whine
-    v.w1 = osc('triangle', 200, v.whine); v.w2 = osc('sine', 400, gain(0.35, v.whine));
+    v.whine = gain(0, filter('lowpass', 900, 0.5, bus));                                          // electric: a soft rising whine
+    v.w1 = osc('sine', 200, v.whine); v.w2 = osc('sine', 400, gain(0.35, v.whine));
     v.steam = gain(0, bus); loop(pink, filter('bandpass', 700, 0.5, v.steam)); v.chuff = 0;         // steam: exhaust beats, four to each turn of the driving wheels
-    v.hiss = gain(0, bus); loop(pink, filter('bandpass', 2400, 0.7, v.hiss));                      // brakes: air and pads
-    v.squeal = gain(0, filter('lowpass', 3200, 0.5, bus)); v.s1 = osc('sine', 1450, v.squeal); v.s2 = osc('sine', 2130, gain(0.3, v.squeal));
+    v.hiss = gain(0, bus); loop(pink, filter('bandpass', 1250, 0.5, v.hiss));                      // brakes: air and pads
+    v.groan = gain(0, bus); v.groanF = filter('bandpass', 430, 7, v.groan); loop(pink, v.groanF);     // the low groan of brake blocks as it stops; no high squeal
     return v;
   });
   master.gain.setTargetAtTime(sound.on ? 0.9 : 0, ctx.currentTime, 0.4);
+  if (STYLE !== 'wooden') for (const key of new Set(Object.values(TRAINS).map((t) => t.horn))) {   // fetch each horn recording once
+    const h = HORNS[key]; if (!h || !h.file || h.file in sound.hornBuf) continue; sound.hornBuf[h.file] = null;
+    fetch(`sounds/${h.file}.mp3`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((buf) => { sound.hornBuf[h.file] = buf; }).catch(() => {});
+  }
+}
+function blast(v, h, t0, len, rate = 1) {                   // one blast of a recorded horn; the recording starts with the horn's own attack
+  const ctx = sound.ctx, buf = sound.hornBuf[h.file], s = ctx.createBufferSource(), g = ctx.createGain(), L = Math.min(len, buf.duration / rate - 0.02);
+  s.buffer = buf; s.playbackRate.value = rate; s.rate0 = rate;
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(h.gain, t0 + 0.02); g.gain.setValueAtTime(h.gain, t0 + Math.max(0.03, L - 0.18)); g.gain.linearRampToValueAtTime(0, t0 + L);
+  s.connect(g); g.connect(v.hornBus); s.start(t0); s.stop(t0 + L + 0.05); v.horns.push(s); s.onended = () => { v.horns = v.horns.filter((o) => o !== s); };
 }
 function tone(v, freqs, t0, len, peak, type = 'sawtooth', to = null) {                              // one note or chord with soft edges
   const ctx = sound.ctx, g = ctx.createGain(); g.connect(to || v.hornBus);
@@ -1048,25 +1055,18 @@ function horn(i, key, pattern) {                            // pattern: lengths 
   if (!sound.ctx || !sound.on) return;
   const v = sound.voices[i], h = HORNS[STYLE === 'wooden' ? 'toy' : TRAINS[key].horn]; let t = sound.ctx.currentTime + 0.05;
   if (STYLE === 'wooden') pattern = pattern.map((len) => Math.min(len, 0.5));
+  if (!h || (h.file && !sound.hornBuf[h.file])) return;             // its recording has not arrived yet
   for (const len of pattern) {
-    if (h.seq) { tone(v, [h.notes[0]], t, len * 0.55, h.gain, h.type); tone(v, [h.notes[1]], t + len * 0.5, len * 0.6, h.gain, h.type); }
-    else tone(v, h.notes, t, len, h.gain, h.type);
-    if (h.breath) { const s = sound.ctx.createBufferSource(), f = sound.ctx.createBiquadFilter(), g = sound.ctx.createGain(); s.buffer = sound.white; s.loop = true; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.8;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.08); g.gain.setValueAtTime(0.05, t + len - 0.15); g.gain.linearRampToValueAtTime(0, t + len + 0.1); s.connect(f); f.connect(g); g.connect(v.hornBus); s.start(t); s.stop(t + len + 0.2); }
+    if (!h.file) tone(v, h.notes, t, len, h.gain, h.type);
+    else if (h.seq) { blast(v, h, t, len * 0.55, h.seq[0]); blast(v, h, t + len * 0.5, len * 0.6, h.seq[1]); }   // a two-tone horn: high, then low
+    else blast(v, h, t, len, h.rate || 1);
     t += len + 0.35;
   }
 }
 function chime(i) {                                         // doors: two soft notes
   if (!sound.ctx || !sound.on) return;
   const v = sound.voices[i], t = sound.ctx.currentTime + 0.05;
-  tone(v, [880], t, 0.45, 0.05, 'sine', v.bus); tone(v, [659.3], t + 0.4, 0.7, 0.05, 'sine', v.bus);
-}
-function guardWhistle(i) {                                  // the platform whistle before departure: a short trill
-  if (!sound.ctx || !sound.on) return;
-  const ctx = sound.ctx, v = sound.voices[i], t = ctx.currentTime + 0.05, g = ctx.createGain(), o = ctx.createOscillator(), tr = ctx.createOscillator(), tg = ctx.createGain();
-  o.type = 'sine'; o.frequency.value = 2350; tr.frequency.value = 27; tg.gain.value = 0.02; tr.connect(tg); tg.connect(g.gain);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.035, t + 0.04); g.gain.setValueAtTime(0.035, t + 0.75); g.gain.linearRampToValueAtTime(0, t + 0.9);
-  o.connect(g); g.connect(v.bus); o.start(t); tr.start(t); o.stop(t + 1); tr.stop(t + 1);
+  tone(v, [659.3], t, 0.45, 0.028, 'sine', v.bus); tone(v, [523.3], t + 0.4, 0.7, 0.028, 'sine', v.bus);
 }
 function burst(v, peak, cut, len) {                         // a short thump of filtered noise
   const ctx = sound.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -1078,9 +1078,8 @@ function trainEvents(r, i, w, x) {                          // horns, chimes and
   if (!ev.approach && x * r.dir < 0 && head < (r.stops ? 300 : 430)) { ev.approach = true; horn(i, r.key, r.stops ? [1.1] : [1.3, 1.3, 0.45, 1.7]); }
   if (w.phase === 'dwell') {
     const dw = r.plan.segs.find((s) => s.dwell), left = dw.t0 + dw.T - r.t;
-    if (!ev.stopped) { ev.stopped = true; if (sound.ctx && sound.on) burst(sound.voices[i], 0.25, 3000, 0.9); }                   // air released as it stops
+    if (!ev.stopped) { ev.stopped = true; if (sound.ctx && sound.on) burst(sound.voices[i], 0.2, 1500, 0.9); }                   // air released as it stops
     if (!ev.chime && r.t - dw.t0 > 1.2) { ev.chime = true; chime(i); }
-    if (!ev.whistle && left < 2.4) { ev.whistle = true; guardWhistle(i); }
   }
   if (w.phase === 'depart' && !ev.depart) { ev.depart = true; horn(i, r.key, [0.35, 0.35]); }
 }
@@ -1113,20 +1112,20 @@ function updateSound(dt) {
     } else {
       set(v.steam.gain, 0, 0.2);
       set(v.diesel.gain, 0, 0.2); set(v.beat.gain, 0, 0.2);
-      const f = 150 + sp * 17; set(v.w1.frequency, f, 0.2); set(v.w2.frequency, f * 2.02, 0.2);
-      set(v.whine.gain, (phase === 'depart' ? 0.05 : phase === 'brake' ? 0.03 : 0.018) * Math.min(1, sp / 2), 0.3);
+      const f = 110 + sp * 8; set(v.w1.frequency, f, 0.2); set(v.w2.frequency, f * 2.02, 0.2);
+      set(v.whine.gain, (phase === 'depart' ? 0.04 : phase === 'brake' ? 0.024 : 0.014) * Math.min(1, sp / 2), 0.3);
     }
-    const braking = phase === 'brake';                                                             // air hiss through the stop, and a soft squeal over the last few metres
-    set(v.hiss.gain, braking ? 0.05 + 0.1 * (1 - k) : 0, 0.3);
+    const braking = phase === 'brake';                                                             // air hiss through the stop, and a low groan over the last few metres
+    set(v.hiss.gain, braking ? 0.035 + 0.06 * (1 - k) : 0, 0.3);
     const sq = braking && sp < 7 && sp > 0.15 ? Math.min(1, (7 - sp) / 3) * Math.min(1, sp / 1.2) : 0;
-    set(v.squeal.gain, 0.018 * sq, 0.15); set(v.s1.frequency, 1380 + 60 * sp, 0.2); set(v.s2.frequency, 2050 + 80 * sp, 0.2);
+    set(v.groan.gain, 0.5 * sq, 0.2); set(v.groanF.frequency, 360 + 22 * sp, 0.2);
     if (sound.on && sp > 1) {                                                                      // wheel beats: a double thump every rail length
       v.clack += sp * dt;
       if (v.clack > 12.5) { v.clack -= 12.5; burst(v, 0.5 * loud + 0.12, 300, 0.09); setTimeout(() => sound.ctx && burst(v, 0.4 * loud + 0.1, 260, 0.09), Math.min(400, 2000 / sp)); }
     }
     const headX = r.x + r.dir * half, dx = headX - camera.position.x, dist = Math.hypot(dx, camera.position.y - RAIL - 2, camera.position.z - z);
     const cents = 1200 * Math.log2(343 / (343 + r.dir * sp * dx / Math.max(1, dist)));              // the horn's pitch bends as the train passes
-    for (const o of v.horns) o.detune.setTargetAtTime(cents, t, 0.08);
+    for (const o of v.horns) { if (o.rate0) o.playbackRate.setTargetAtTime(o.rate0 * Math.pow(2, cents / 1200), t, 0.08); else o.detune.setTargetAtTime(cents, t, 0.08); }
     set(v.far.gain, 1.6 / (1 + dist / 150), 0.15);
   });
 }

@@ -27,7 +27,7 @@ sometimes follow a train, and changing weather. A click, a tap or any key ends i
 
 **What happens**: trains stop (doors open on the platform side) or run through; wheels turn, Mallard's rods move
 and it steams; diesels smoke; signals change; the departure board and the tower clock (your local time) update.
-Sound is synthesised: horns and whistles per train, engines, wheel beats, brakes, and a background soundscape for
+Horns and whistles are recordings of real ones (freely licensed, from Wikimedia Commons; see `sounds/CREDITS.md`). The rest is synthesised: engines, wheel beats, brakes, and a background soundscape for
 each weather: birdsong and a light wind; crickets and an owl; rain, drips and thunder. The wooden look hears it
 all through the window, over a ticking clock.
 
