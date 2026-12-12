@@ -15,10 +15,11 @@ Live: https://michaelnmadani.github.io/train-station/
 Australian container freight, Sydney Tangara, Shinkansen E5, TGV Duplex, ICE 3, InterCity 125, CR400 Fuxing and
 the LNER A4 Mallard. "Random train" picks a different one each time.
 
-**Three weathers**, each baked as its own set of lighting for every look: **sunny**, **night** (moonlight, lamps, lit
-windows, stars) and **rain** (grey sky, falling rain, wet ground, now and then lightning). Changing weather
-cross-fades from one bake to the next; "Changing" lets it move on by itself every few minutes. In the wooden look the
-weather is outside the playroom window, and at night the room's lamp is on.
+**Weather**: day or night, with rain on or off, or **Changing**, which moves by itself between clear, rain, wind and
+snow, by day and by night. Three sets of lighting are baked for every look (sunny, night with moonlight, lamps and
+lit windows, and overcast); rain, snow and wind are laid over them: wet ground and lightning, snow that settles and
+melts, blown leaves and swaying trees. Changes cross-fade over several seconds. In the wooden look the weather is
+outside the playroom window, and at night the room's lamp is on.
 
 **Screen saver**: hides the controls and runs by itself: every train in shuffled order, slow camera shots that
 sometimes follow a train, and changing weather. A click, a tap or any key ends it.
@@ -28,14 +29,14 @@ sometimes follow a train, and changing weather. A click, a tap or any key ends i
 **What happens**: trains stop (doors open on the platform side) or run through; wheels turn, Mallard's rods move
 and it steams; diesels smoke; signals change; the departure board and the tower clock (your local time) update.
 Horns and whistles are recordings of real ones (freely licensed, from Wikimedia Commons; see `sounds/CREDITS.md`). The rest is synthesised: engines, wheel beats, brakes, and a background soundscape for
-each weather: birdsong and a light wind; crickets and an owl; rain, drips and thunder. The wooden look hears it
+each weather: a few birds and a light wind; crickets and an owl; rain, drips and thunder; gusting wind; the hush of snow. The wooden look hears it
 all through the window, over a ticking clock.
 
 **Controls**: train, stops/passes/random, look, view (overview, platform, footbridge, trackside, ride on the
-train; keys 1-5), weather (W steps through), Auto trains, Sound, Screen saver (S). Space sends a train.
+train; keys 1-5), Day/Night, Rain, Changing (W steps through every weather), Auto trains, Sound, Screen saver (S). Space sends a train.
 
 URL options: `?style=cartoon|wooden`, `?train=mallard`, `?mode=stop|pass|random`, `?view=ride`, `?auto`,
-`?seed=7` (same order of trains every time), `?weather=sunny|night|rain|auto`, `?screensaver`, `?calm` (no lightning).
+`?seed=7` (same order of trains every time), `?time=night`, `?weather=clear|rain|wind|snow|auto`, `?screensaver`, `?calm` (no lightning).
 
 There are no people in any of the styles.
 

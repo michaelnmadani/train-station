@@ -183,7 +183,11 @@ const meta = await fetch(base + 'meta.json').then((r) => r.json());
 const RAIL = meta.rail, TZ = meta.trackZ;
 const WEATHERS = meta.weathers || ['sunny'];                // the lighting sets baked for this style
 const sfx = (w) => (w === 'sunny' ? '' : '_' + w);
-let weather = WEATHERS.includes(query.get('weather')) ? query.get('weather') : 'sunny';
+const EVENTS = ['clear', 'rain', 'wind', 'snow'];           // what the sky is doing; day or night is chosen separately
+const sky = { night: query.get('time') === 'night' || query.get('weather') === 'night', event: EVENTS.includes(query.get('weather')) && WEATHERS.length === 3 ? query.get('weather') : 'clear' };
+if (WEATHERS.length < 3) sky.night = false;
+const lightFor = () => (sky.night ? 'night' : sky.event === 'rain' || sky.event === 'snow' ? 'rain' : 'sunny');   // which baked light goes with it
+let weather = lightFor();
 const loadLightmaps = (w) => Promise.all(meta.lightmaps.map((n) => loadTex(`${base}lm_${n}${sfx(w)}.jpg`))).then((ts) => Object.fromEntries(meta.lightmaps.map((n, i) => [n, ts[i]])));
 const [skyTex, stationGltf, probeBufs, lmFirst, ...sunTex] = await Promise.all([
   S.sky === 'photo' ? texLoader.loadAsync(base + 'sky.jpg').then((t) => { t.colorSpace = THREE.SRGBColorSpace; return t; }) : null,
@@ -198,8 +202,13 @@ const lm = Object.fromEntries(meta.lightmaps.map((n) => [n, { a: texture(lmFirst
 const lampGlow = [], headGlow = [];
 
 /* ---------------------------------------------------------------- weather
-   Three weathers, each with its own set of light baked in Blender: sunny, night and rain. Changing weather cross-fades the baked
-   light, the sky and everything that follows from them. wv holds how much of each is showing; W carries the same to the shaders. */
+   Three sets of light are baked in Blender: sunny, night and overcast (called rain). Day or night and the event (clear, rain,
+   wind or snow) pick one of them; changing cross-fades the baked light, the sky and everything that follows. wv holds how much of
+   each set is showing and W carries the same to the shaders. fx holds how much of each event is showing: rain, snow falling,
+   snow lying (cover, which builds and melts more slowly) and wind. */
+const fx = { rain: +(sky.event === 'rain'), snow: +(sky.event === 'snow'), wind: +(sky.event === 'wind'), cover: +(sky.event === 'snow') };
+const uWet = uniform(fx.rain), uSnow = uniform(fx.snow), uCover = uniform(fx.cover), uWind = uniform(fx.wind), uCloudy = uniform(Math.max(fx.rain, fx.snow));
+const uCamR = uniform(new THREE.Vector3(1, 0, 0)), uCamU = uniform(new THREE.Vector3(0, 1, 0));
 const wv = Object.fromEntries(['sunny', 'night', 'rain'].map((n) => [n, n === weather ? 1 : 0]));
 const W = { sunny: uniform(wv.sunny), night: uniform(wv.night), rain: uniform(wv.rain) };
 const uBlend = uniform(0), uFlash = uniform(0), uRainT = uniform(0);
@@ -233,7 +242,8 @@ if (S.sky !== 'room') {
   const rain = drawn ? mix(color('#c3ced9'), color('#7f8fa3'), smoothstep(-0.02, 0.6, up)).mul(mottle.mul(0.12).add(0.94))
     : mix(color('#8e959c'), color('#5c636b'), smoothstep(-0.02, 0.7, up)).mul(mottle.mul(0.35).add(0.8));
   const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
-  dome.colorNode = day.mul(W.sunny).add(night.mul(W.night)).add(rain.mul(W.rain)).add(uFlash.mul(drawn ? 0.35 : 0.5));
+  const murk = (drawn ? color('#27304f') : color('#0c0f15')).mul(mottle.mul(0.3).add(0.85));         // a clouded night sky
+  dome.colorNode = day.mul(W.sunny).add(mix(night, murk, uCloudy).mul(W.night)).add(rain.mul(W.rain)).add(uFlash.mul(drawn ? 0.35 : 0.5));
   const sky = new THREE.Mesh(new THREE.SphereGeometry(8500, 48, 24), dome); sky.renderOrder = -10; sky.frustumCulled = false; skyGroup.add(sky);
   { // stars: small soft squares fixed to the dome, brighter and fewer toward the big ones
     const N = drawn ? 260 : 900, pos = [], uvs = [], col = [], idx = []; let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -246,14 +256,14 @@ if (S.sky !== 'room') {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const d = length(uv()), twinkle = sin(uRainT.mul(3.1).add(positionLocal.x.mul(0.013)).add(positionLocal.z.mul(0.017))).mul(0.25).add(0.75);
-    m.colorNode = vertexColor().rgb.mul(drawn ? 1.0 : 1.7).mul(twinkle); m.opacityNode = float(1).sub(smoothstep(drawn ? 0.55 : 0.1, 1.0, d)).mul(W.night);
+    m.colorNode = vertexColor().rgb.mul(drawn ? 1.0 : 1.7).mul(twinkle); m.opacityNode = float(1).sub(smoothstep(drawn ? 0.55 : 0.1, 1.0, d)).mul(W.night).mul(float(1).sub(uCloudy));
     const stars = new THREE.Mesh(g, m); stars.frustumCulled = false; stars.renderOrder = -9; skyGroup.add(stars);
   }
   { // the moon
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
     const p = uv().sub(0.5).mul(2), r = length(p), craters = drawn ? float(1).sub(step(length(p.sub(vec2(0.3, 0.25))), 0.22).mul(0.14)).sub(step(length(p.add(vec2(0.35, 0.1))), 0.3).mul(0.12)).sub(step(length(p.sub(vec2(-0.05, -0.5))), 0.16).mul(0.12))
       : mx_noise_float(vec3(p.mul(2.2), 3)).mul(0.22).add(0.86);
-    m.colorNode = color(drawn ? '#fff6c9' : '#e6ecff').mul(drawn ? 1 : 2.6).mul(craters); m.opacityNode = float(1).sub(smoothstep(0.94, 1.0, r)).mul(W.night);
+    m.colorNode = color(drawn ? '#fff6c9' : '#e6ecff').mul(drawn ? 1 : 2.6).mul(craters); m.opacityNode = float(1).sub(smoothstep(0.94, 1.0, r)).mul(W.night).mul(float(1).sub(uCloudy));
     const moon = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); moon.scale.setScalar(drawn ? 620 : 330); moon.position.copy(moonDir).multiplyScalar(8000); moon.lookAt(0, 0, 0); moon.renderOrder = -8; skyGroup.add(moon);
   }
   if (drawn) {                                              // puffy clouds, which turn grey under rain and dark at night
@@ -394,7 +404,7 @@ function stationMaterial(name, group, wx = false) {
   } else {
     m = new THREE.MeshBasicNodeMaterial();
     if (GLOW[name]) {                                         // lamps and lit windows shine by themselves; the toy room's window shows the weather outside
-      m.colorNode = name === 'window_day' ? uRoom.mul(mix(float(1), mx_noise_float(vec3(P.x.mul(0.03), P.y.mul(0.004).add(uRainT.mul(0.7)), 1)).mul(0.22).add(0.9), W.rain)).mul(uFlash.mul(2.5).add(1)) : color(GLOW[name][0]).mul(GLOW[name][1]);
+      m.colorNode = name === 'window_day' ? uRoom.mul(mix(float(1), mx_noise_float(vec3(P.x.mul(0.03), P.y.mul(0.004).add(uRainT.mul(0.7)), 1)).mul(0.22).add(0.9), uWet)).mul(uFlash.mul(2.5).add(1)) : color(GLOW[name][0]).mul(GLOW[name][1]);
       materials.set(key, m); return m;
     }
     const albedo = albedoOf(name);
@@ -403,15 +413,24 @@ function stationMaterial(name, group, wx = false) {
     if (sunMap[group]) light = light.mul(float(1).sub(texture(sunMap[group], uv()).r.mul(float(1).sub(shade)).mul(W.sunny)));   // a train's shadow takes away the sun's share
     else if (group === 'detail') light = light.mul(mix(float(1), shade.mul(0.5).add(0.5), W.sunny));
     light = light.mul(uFlash.mul(1.4).add(1)).add(uFlash.mul(0.08));                                 // lightning
-    let col = albedo.mul(band(light));
+    let alb = albedo;
+    if (S.sky !== 'room' && group !== 'rails' && group !== 'wires') {                                // snow lies on whatever faces the sky and has no roof over it
+      const lying = float(1).sub(underCanopy).mul(smoothstep(0.3, 0.7, normalWorld.y)).mul(smoothstep(0.1, 0.6, uCover.mul(1.4).sub(nz(0.45, 7).mul(0.4))));
+      alb = mix(albedo, color(S.flat ? '#ffffff' : '#edf1f5'), lying);
+    }
+    let col = alb.mul(band(light));
     if (S.flat && (name === 'lamp' || name === 'glass_lit')) col = mix(col, albedo.mul(1.12), max(W.night, W.rain.mul(0.5)));
-    const open = float(1).sub(underCanopy).mul(smoothstep(0.3, 0.7, normalWorld.y)).mul(W.rain), wet = WET[name];      // rain: open ground darkens, and smooth surfaces mirror the sky, most of all in puddles
-    if (name === 'ground' && !S.flat) col = col.mul(float(1).sub(W.rain.mul(0.2)));
+    const open = float(1).sub(underCanopy).mul(smoothstep(0.3, 0.7, normalWorld.y)).mul(uWet), wet = WET[name];      // rain: open ground darkens, and smooth surfaces mirror the sky, most of all in puddles
+    if (name === 'ground' && !S.flat) col = col.mul(float(1).sub(uWet.mul(0.2)));
     else if (wet && STYLE === 'realistic') {
       const fres = pow(float(1).sub(abs(normalize(cameraPosition.sub(P)).y)), 4), puddle = wet > 0.45 ? smoothstep(0.5, 0.64, nz(0.3, 21)) : float(0);
-      col = mix(col.mul(float(1).sub(open.mul(0.26))), color('#8b939b').mul(0.62).mul(uFlash.mul(1.2).add(1)), open.mul(clamp(fres.mul(wet * 1.3).add(puddle.mul(0.34)), 0, 0.62)));
-    } else if (wet > 0.45 && STYLE === 'cartoon') col = mix(col, color('#a9cfee'), open.mul(smoothstep(0.6, 0.63, nz(0.3, 21))).mul(0.42));
+      col = mix(col.mul(float(1).sub(open.mul(0.26))), color('#8b939b').mul(0.62).mul(float(1).sub(W.night.mul(0.84))).mul(uFlash.mul(1.2).add(1)), open.mul(clamp(fres.mul(wet * 1.3).add(puddle.mul(0.34)), 0, 0.62)));
+    } else if (wet > 0.45 && STYLE === 'cartoon') col = mix(col, color('#a9cfee').mul(float(1).sub(W.night.mul(0.6))), open.mul(smoothstep(0.6, 0.63, nz(0.3, 21))).mul(0.42));
     m.colorNode = col;
+    if (group === 'trees') {                                 // trees lean and shiver in the wind, more toward their tops
+      const lean = sin(uRainT.mul(1.9).add(positionLocal.x.mul(0.11)).add(positionLocal.z.mul(0.07))).mul(0.6).add(sin(uRainT.mul(4.3).add(positionLocal.x.mul(0.5))).mul(0.25)).add(0.5);
+      m.positionNode = positionLocal.add(vec3(1, 0, 0.35).mul(lean.mul(uWind).mul(max(positionLocal.y.sub(2), 0)).mul(0.035)));
+    }
   }
   materials.set(key, m); return m;
 }
@@ -519,7 +538,7 @@ const beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite:
     if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }); m.colorNode = mix(vertexColor().rgb.mul(uHill), uFog, W.rain.mul(0.8));
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }); m.colorNode = mix(mix(vertexColor().rgb, vec3(0.93, 0.95, 0.98), uCover.mul(0.85)).mul(uHill), uFog, W.rain.mul(0.8));
   if (S.flat) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, i % 2 ? 0.42 : 0.62, i % 2 ? 0.72 : 0.84, i % 2 ? 0.36 : 0.52); }
   if (STYLE !== 'wooden') scene.add(new THREE.Mesh(g, m));
 }
@@ -623,7 +642,6 @@ let trans = null, queued = null;
 async function setWeather(w, secs = 7) {                    // loads that weather's baked light, then fades to it
   if (!WEATHERS.includes(w)) return;
   if (trans) { queued = [w, secs]; return; }
-  showWeather(w);
   if (w === weather) return;
   trans = { to: w, t: 0, T: Math.max(secs, 0.001), ready: false };
   const tex = await loadLightmaps(w);
@@ -631,9 +649,20 @@ async function setWeather(w, secs = 7) {                    // loads that weathe
   trans.tex = tex; trans.ready = true;
   if (secs === 0) updateWeather(1);
 }
+let fxSecs = 7;
+function setSky(to, secs = 7) {                             // day or night, and the event; fades the light and the effects together
+  if (WEATHERS.length < 3) return;
+  Object.assign(sky, to); fxSecs = Math.max(secs, 0.001); showWeather();
+  if (secs === 0) { for (const n of ['rain', 'snow', 'wind']) fx[n] = +(sky.event === n); fx.cover = fx.snow; }
+  return setWeather(lightFor(), secs);
+}
 let boltAt = 0, flashT = -1;
 function updateWeather(dt) {
   uRainT.value = (uRainT.value + dt) % 600;
+  for (const n of ['rain', 'snow', 'wind']) fx[n] += Math.max(-dt / fxSecs, Math.min(dt / fxSecs, +(sky.event === n) - fx[n]));
+  fx.cover += Math.max(-dt / (fxSecs * 2.5), Math.min(dt / (fxSecs * 3), +(sky.event === 'snow') - fx.cover));   // snow settles and melts more slowly than it starts and stops
+  uWet.value = fx.rain; uSnow.value = fx.snow; uCover.value = fx.cover; uWind.value = fx.wind; uCloudy.value = Math.max(fx.rain, fx.snow);
+  uCamR.value.setFromMatrixColumn(camera.matrixWorld, 0); uCamU.value.setFromMatrixColumn(camera.matrixWorld, 1);
   if (trans && trans.ready) {
     trans.t += dt; const u = clamp01(trans.t / trans.T), k = u * u * (3 - 2 * u);
     uBlend.value = k; for (const n in wv) wv[n] = (n === weather ? 1 - k : 0) + (n === trans.to ? k : 0);
@@ -644,7 +673,7 @@ function updateWeather(dt) {
     }
     applyWeather();
   }
-  if (wv.rain > 0.7 && !query.has('calm')) {                 // now and then, lightning: two quick flashes, and thunder a moment later
+  if (fx.rain > 0.7 && !query.has('calm')) {                 // now and then, lightning: two quick flashes, and thunder a moment later
     if (!boltAt) boltAt = clock + 14 + rand() * 40;
     if (clock > boltAt) { boltAt = clock + 28 + rand() * 70; flashT = 0; thunder(0.8 + rand() * 3.5); }
   } else boltAt = 0;
@@ -652,7 +681,7 @@ function updateWeather(dt) {
     flashT += dt; uFlash.value = 0.6 * Math.max(Math.exp(-flashT * 28), flashT > 0.2 ? 0.8 * Math.exp(-(flashT - 0.2) * 12) : 0);
     if (flashT > 0.9) { flashT = -1; uFlash.value = 0; }
   }
-  rain.visible = wv.rain > 0.01 && S.sky !== 'room';
+  rain.visible = fx.rain > 0.01 && S.sky !== 'room'; snow.visible = fx.snow > 0.01 && S.sky !== 'room'; leaves.visible = fx.wind > 0.01 && S.sky !== 'room';
   skyGroup.position.copy(camera.position);
 }
 const rain = (() => {                                        // streaks in a box that travels with the camera; each falls, and wraps round to the top
@@ -662,9 +691,29 @@ const rain = (() => {                                        // streaks in a box
   const m = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }), B = vec3(80, 46, 80), speed = attribute('rnd', 'float').mul(0.45).add(0.8).mul(S.flat ? 17 : 25);
   const rel = positionLocal.add(vec3(uRainT.mul(2.2), uRainT.mul(speed).negate(), 0)).sub(cameraPosition);
   m.positionNode = cameraPosition.add(fract(rel.div(B)).mul(B)).sub(B.mul(vec3(0.5, 0.28, 0.5))).add(vec3(0.08, -1, 0).mul(attribute('end', 'float').mul(S.flat ? 1.5 : 1.0)));
-  m.colorNode = S.flat ? color('#eef6ff') : color('#aeb9c6'); m.opacityNode = W.rain.mul(S.flat ? 0.55 : 0.34).mul(float(1).sub(underCanopy)).mul(step(0.2, P.y));
+  m.colorNode = (S.flat ? color('#eef6ff') : color('#aeb9c6')).mul(float(1).sub(W.night.mul(S.flat ? 0.45 : 0.72))); m.opacityNode = uWet.mul(S.flat ? 0.55 : 0.34).mul(float(1).sub(underCanopy)).mul(step(0.2, P.y));
   const o = new THREE.LineSegments(g, m); o.frustumCulled = false; o.renderOrder = 6; o.visible = false; scene.add(o); return o;
 })();
+/* snowflakes and blown leaves: small flat pieces that face the camera, in a box that travels with it, each wrapping round as it leaves */
+function drift(N, box, size, vel, wobble, tints, amount, alpha, round) {
+  const pos = new Float32Array(N * 12), corner = new Float32Array(N * 8), rnd = new Float32Array(N * 4), col = new Float32Array(N * 12), idx = [], c = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const x = Math.random() * box[0], y = Math.random() * box[1], z = Math.random() * box[2], r = Math.random(); c.set(tints[Math.floor(Math.random() * tints.length)]);
+    for (let k = 0; k < 4; k++) { pos.set([x, y, z], i * 12 + k * 3); corner.set([[-1, -1], [1, -1], [1, 1], [-1, 1]][k], i * 8 + k * 2); rnd[i * 4 + k] = r; col.set([c.r, c.g, c.b], i * 12 + k * 3); }
+    idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('corner', new THREE.BufferAttribute(corner, 2)); g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 1)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx);
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }), B = vec3(...box), r = attribute('rnd', 'float'), cn = attribute('corner', 'vec2'), t = uRainT;
+  const sway = vec3(sin(t.mul(0.9).add(r.mul(40))).mul(wobble), sin(t.mul(1.7).add(r.mul(23))).mul(wobble * 0.3), sin(t.mul(0.7).add(r.mul(57))).mul(wobble));
+  const rel = positionLocal.add(vec3(...vel).mul(t).mul(r.mul(0.5).add(0.75))).add(sway).sub(cameraPosition);
+  const spin = round ? float(1) : sin(t.mul(r.mul(5).add(4)).add(r.mul(90)));                        // a leaf tumbles, showing its edge and then its face
+  m.positionNode = cameraPosition.add(fract(rel.div(B)).mul(B)).sub(B.mul(vec3(0.5, 0.3, 0.5))).add(uCamR.mul(cn.x.mul(size)).add(uCamU.mul(cn.y.mul(spin).mul(size * (round ? 1 : 0.6)))).mul(r.mul(0.6).add(0.7)));
+  m.colorNode = vertexColor().rgb.mul(float(1).sub(W.night.mul(S.flat ? 0.4 : 0.62)));
+  m.opacityNode = amount.mul(alpha).mul(float(1).sub(underCanopy)).mul(step(0.2, P.y)).mul(smoothstep(2.5, 8, length(P.sub(cameraPosition)))).mul(round ? float(1).sub(smoothstep(0.55, 1.0, length(cn))) : float(1));
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6; o.visible = false; scene.add(o); return o;
+}
+const snow = drift(S.flat ? 2600 : 4200, [60, 34, 60], S.flat ? 0.085 : 0.045, [0.7, -1.5, 0.25], 0.45, ['#ffffff'], uSnow, S.flat ? 0.95 : 0.85, true);
+const leaves = drift(S.flat ? 110 : 170, [90, 20, 70], S.flat ? 0.2 : 0.11, [12, -0.5, 2.5], 1.3, S.flat ? ['#f2a531', '#e2632b', '#7cc24a'] : ['#8a6a2c', '#a5562a', '#6d7a35', '#59431f'], uWind, 0.95, false);
 
 /* ---------------------------------------------------------------- birds: now and then a few cross the sky
    Each is a body and two wings that beat; a flock keeps a loose formation and flies straight over. None at night, few in rain. */
@@ -680,7 +729,7 @@ const tailGeo = flatGeo([-0.22, 0, 0, -0.46, 0, 0.09, -0.46, 0, -0.09]);
 let flock = null, birdsAt = 6 + Math.random() * 14;
 function sendBirds() {
   const L = birdLook, a = rand() * Math.PI * 2, heading = a + Math.PI + (rand() - 0.5) * 0.9, sp = L.speed[0] + rand() * (L.speed[1] - L.speed[0]);
-  const dir = new V3(Math.cos(heading), 0, Math.sin(heading)), side = new V3(-dir.z, 0, dir.x), n = wv.rain > 0.5 ? 1 + Math.floor(rand() * 2) : rand() < 0.25 ? 1 : 3 + Math.floor(rand() * 7);
+  const dir = new V3(Math.cos(heading), 0, Math.sin(heading)), side = new V3(-dir.z, 0, dir.x), n = Math.max(fx.rain, fx.snow, fx.wind) > 0.5 ? 1 + Math.floor(rand() * 2) : rand() < 0.25 ? 1 : 3 + Math.floor(rand() * 7);
   const root = new THREE.Group(); root.position.set(Math.cos(a) * L.far, L.high[0] + rand() * (L.high[1] - L.high[0]), Math.sin(a) * L.far); root.rotation.y = Math.atan2(-dir.z, dir.x);
   const birds = [];
   for (let i = 0; i < n; i++) {
@@ -695,7 +744,7 @@ function sendBirds() {
 }
 function updateBirds(dt) {
   if (!flock) {
-    if (clock > birdsAt && !query.has('nobirds')) { birdsAt = clock + (wv.rain > 0.5 ? 70 + rand() * 120 : 22 + rand() * 50); if (wv.night < 0.5) sendBirds(); }
+    if (clock > birdsAt && !query.has('nobirds')) { birdsAt = clock + (Math.max(fx.rain, fx.snow) > 0.5 ? 70 + rand() * 120 : 22 + rand() * 50); if (wv.night < 0.5) sendBirds(); }
     return;
   }
   const f = flock; f.root.position.addScaledVector(f.dir, f.sp * dt);
@@ -930,7 +979,7 @@ function makeAmbience(ctx, master, verb, bufs) {
   const loop = (buf, to, rate = 1) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, R() * buf.duration); return s; };
   const lfo = (hz, depth, param) => { const o = ctx.createOscillator(); o.frequency.value = hz; o.connect(gain(depth, param)); o.start(); };
   const outside = indoor ? filter('lowpass', 850, 0.5, gain(1.7, master)) : filter('lowpass', 3800, 0.5, gain(2.0, master));       // from beyond the window everything arrives dulled
-  const L = {}; for (const n of ['sunny', 'night', 'rain']) { L[n] = gain(0, outside); L[n].connect(gain(indoor ? 0.1 : 0.4, verb)); }
+  const L = {}; for (const n of ['sunny', 'night', 'rain', 'wind', 'snow']) { L[n] = gain(0, outside); L[n].connect(gain(indoor ? 0.1 : 0.4, verb)); }
   const place = (to, width = 0.85, level = 1) => { const p = ctx.createStereoPanner(); p.pan.value = (R() * 2 - 1) * width; p.connect(gain(level, to)); return p; };
   // --- beds
   const wind = filter('bandpass', 320, 0.8, gain(0.034, L.sunny)); loop(bufs.pink, wind, 0.7); lfo(0.13, 70, wind.frequency);
@@ -941,6 +990,11 @@ function makeAmbience(ctx, master, verb, bufs) {
   loop(bufs.pink, filter('highpass', 2000, 0.5, gain(0.03, rainBus)));
   loop(bufs.pink, filter('bandpass', 1300, 0.35, gain(0.10, rainBus)), 1.2);
   const roof = filter('bandpass', 270, 0.5, gain(indoor ? 0.10 : 0.17, rainBus)); loop(bufs.brown, roof, 1.1); lfo(0.11, 40, roof.frequency);
+  const gust = filter('bandpass', 380, 1.1, gain(0.11, L.wind)); loop(bufs.pink, gust, 0.8); lfo(0.09, 150, gust.frequency); lfo(0.23, 70, gust.frequency);   // wind that rises and falls in long gusts
+  { const g = gain(0.55, gust); loop(bufs.pink, g, 1.3); lfo(0.07, 0.3, g.gain); lfo(0.19, 0.2, g.gain); }
+  loop(bufs.brown, filter('lowpass', 160, 0.6, gain(0.13, L.wind)), 1.2);                           // its weight against the buildings
+  { const g = gain(0.012, L.wind); loop(bufs.pink, filter('bandpass', 1400, 0.6, g), 1.1); lfo(0.13, 0.009, g.gain); }   // leaves and grass hissing
+  loop(bufs.pink, filter('lowpass', 420, 0.5, gain(0.03, L.snow)), 0.6);                            // snow: a soft hush, and little else
   // --- single sounds
   const chirp = (to, t, dur, f0, f1, peak, type = 'sine') => {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -959,7 +1013,7 @@ function makeAmbience(ctx, master, verb, bufs) {
     pipe: (to, t, p) => { const f = 1650 + R() * 350, n = 2 + Math.floor(R() * 2); for (let i = 0; i < n; i++) soft(to, t + i * 0.5, 0.3, f * (i % 2 ? 0.84 : 1), f * (i % 2 ? 0.82 : 1.03), p * 0.8); return n * 0.5; },
     dove: (to, t, p) => { soft(to, t, 0.3, 470, 455, p * 1.5); soft(to, t + 0.42, 0.62, 500, 455, p * 1.8); soft(to, t + 1.2, 0.3, 465, 445, p * 1.4); return 1.6; },
   };
-  const LEVEL = { sunny: 1, night: 1.3, rain: 0.62 };
+  const LEVEL = { sunny: 1, night: 1.3, rain: 0.62, wind: 0.55, snow: 1 };
   const singers = ['warble', 'pipe', 'dove'].map((kind, i) => ({ kind, to: place(L.sunny, 0.9, 0.3 + R() * 0.4), at: 4 + i * 9 + R() * 12, rest: kind === 'dove' ? 50 : 30 }));   // a few birds, far off, each quiet for a long while between phrases
   const crickets = [3350, 3720].map((f, i) => { const g = gain(0, place(L.night, 0.9, 0.5 + R() * 0.5)); const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(); return { g, at: 0.5 + i, period: 0.5 + R() * 0.22, until: 8 + R() * 10 }; });
   const owlTo = place(L.night, 0.6, 1); let owlAt = 9 + R() * 14, dripAt = 0, tapAt = 0, tockAt = 0, tock = 0, started = now();
@@ -968,7 +1022,7 @@ function makeAmbience(ctx, master, verb, bufs) {
     L,
     update(w) {                                              // w: how much of each weather is showing
       const t = now(), el = t - started;
-      for (const n in L) L[n].gain.setTargetAtTime(w[n] * LEVEL[n], t, 0.6);
+      for (const n in L) L[n].gain.setTargetAtTime((w[n] || 0) * LEVEL[n], t, 0.6);
       if (w.sunny > 0.05) for (const s of singers) if (el > s.at) { const len = SONGS[s.kind](s.to, t + 0.05, 0.013 + R() * 0.008); s.at = el + len + (R() < 0.25 ? 2.5 + R() * 3 : s.rest * (0.6 + R() * 1.4)); }
       if (w.night > 0.05) {
         for (const c of crickets) {
@@ -1087,7 +1141,7 @@ const camRight = new V3(), nearPt = new V3();
 function updateSound(dt) {
   if (!sound.ctx) return;
   const ctx = sound.ctx, t = ctx.currentTime, set = (p, val, tc = 0.12) => p.setTargetAtTime(val, t, tc);
-  if (sound.on) sound.amb.update(wv);
+  if (sound.on) { const hush = Math.max(fx.rain, fx.snow * 0.8, fx.wind * 0.55); sound.amb.update({ sunny: (1 - wv.night) * (1 - hush), night: wv.night * (1 - hush), rain: fx.rain, wind: fx.wind, snow: fx.snow }); }
   camRight.setFromMatrixColumn(camera.matrixWorld, 0);
   sound.voices.forEach((v, i) => {
     const r = runs[i];
@@ -1159,7 +1213,7 @@ $('mode').addEventListener('click', (e) => {
 });
 for (const [key, st] of Object.entries(STYLES)) {             // changing the look reloads the page with that style's baked assets
   const b = document.createElement('button'); b.type = 'button'; b.textContent = st.label; b.setAttribute('aria-pressed', String(key === STYLE));
-  b.addEventListener('click', () => { if (key === STYLE) return; const q = new URLSearchParams(location.search); q.set('style', key); if (weatherAuto) q.set('weather', 'auto'); else if (weatherPicked) q.set('weather', trans ? trans.to : weather); else q.delete('weather'); if ($('train').value !== 'random') q.set('train', $('train').value); location.search = q.toString(); });
+  b.addEventListener('click', () => { if (key === STYLE) return; const q = new URLSearchParams(location.search); q.set('style', key); q.delete('weather'); q.delete('time'); if (weatherAuto) q.set('weather', 'auto'); else if (weatherPicked) { q.set('weather', sky.event); if (sky.night) q.set('time', 'night'); } if ($('train').value !== 'random') q.set('train', $('train').value); location.search = q.toString(); });
   $('style').append(b);
 }
 function setPanel(open, remember = true) {                  // the controls fold away to a small bar, so a phone screen can show the trains
@@ -1209,19 +1263,32 @@ function updateAuto(dt) {                                   // with Auto on, a n
   autoAt = clock + 5 + rand() * 11; sendTrain();
 }
 /* ---------------------------------------------------------------- weather controls */
-const WLABEL = { sunny: 'Sunny', night: 'Night', rain: 'Rain' };
-let weatherAuto = false, weatherAt = 0, weatherPicked = WEATHERS.includes(query.get('weather'));
-for (const w of WEATHERS.length > 1 ? [...WEATHERS, 'auto'] : []) {
-  const b = document.createElement('button'); b.type = 'button'; b.dataset.w = w; b.textContent = WLABEL[w] || 'Changing'; if (w === 'auto') b.title = 'Let the weather change by itself every few minutes';
-  b.addEventListener('click', () => { if (w === 'auto') setWeatherAuto(!weatherAuto); else { weatherPicked = true; setWeatherAuto(false); setWeather(w); } });
+let weatherAuto = false, weatherAt = 0, weatherPicked = query.has('time') || (query.has('weather') && query.get('weather') !== 'auto');
+const wButtons = {};
+for (const [id, label, title] of WEATHERS.length === 3 ? [['day', 'Day', ''], ['night', 'Night', ''], ['rain', 'Rain', 'Turn the rain on or off'], ['auto', 'Changing', 'Let the weather change by itself: clear, rain, wind and snow, by day and by night']] : []) {
+  const b = wButtons[id] = document.createElement('button'); b.type = 'button'; b.textContent = label; if (title) b.title = title;
+  b.addEventListener('click', () => {
+    if (id === 'auto') return setWeatherAuto(!weatherAuto);
+    weatherPicked = true; setWeatherAuto(false);
+    setSky(id === 'rain' ? { event: sky.event === 'rain' ? 'clear' : 'rain' } : { night: id === 'night', event: sky.event === 'rain' ? 'rain' : 'clear' });
+  });
   $('weather').append(b);
 }
-$('weather').hidden = WEATHERS.length < 2;
-function showWeather(w = trans ? trans.to : weather) { for (const b of $('weather').children) b.setAttribute('aria-pressed', String(b.dataset.w === 'auto' ? weatherAuto : b.dataset.w === w)); }
-function setWeatherAuto(on) { weatherAuto = on && WEATHERS.length > 1; weatherAt = clock + 50 + rand() * 40; showWeather(); }
-function updateWeatherAuto() {                              // with Changing on, the weather moves on every few minutes, slowly
+$('weather').hidden = WEATHERS.length < 3;
+function showWeather() {
+  if (!wButtons.day) return;
+  wButtons.day.setAttribute('aria-pressed', String(!sky.night)); wButtons.night.setAttribute('aria-pressed', String(sky.night));
+  wButtons.rain.setAttribute('aria-pressed', String(sky.event === 'rain')); wButtons.auto.setAttribute('aria-pressed', String(weatherAuto));
+  wButtons.auto.textContent = weatherAuto && (sky.event === 'wind' || sky.event === 'snow') ? (sky.event === 'wind' ? 'Changing: wind' : 'Changing: snow') : 'Changing';
+}
+function setWeatherAuto(on) { weatherAuto = on && WEATHERS.length === 3; weatherAt = clock + 25 + rand() * 30; showWeather(); }
+function updateWeatherAuto() {                              // with Changing on, something moves on every couple of minutes: day turns to night or back, or the event changes
   if (!weatherAuto || trans || clock < weatherAt) return;
-  const others = WEATHERS.filter((w) => w !== weather); weatherAt = clock + 120 + rand() * 120; setWeather(others[Math.floor(rand() * others.length)], 16);
+  weatherAt = clock + 100 + rand() * 110;
+  if (rand() < 0.3) return setSky({ night: !sky.night }, 18);
+  const odds = { clear: 3, rain: 2, wind: 2, snow: 1.5 }; delete odds[sky.event];
+  let r = rand() * Object.values(odds).reduce((a, b) => a + b, 0), pick = 'clear'; for (const [e, k] of Object.entries(odds)) { if (r < k) { pick = e; break; } r -= k; }
+  setSky({ event: pick }, 16);
 }
 showWeather();
 
@@ -1292,7 +1359,7 @@ window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.target.closest('select, button, input') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ') { e.preventDefault(); sendTrain(); }
   const k = ['1', '2', '3', '4', '5'].indexOf(e.key); if (k >= 0) setView(Object.keys(VIEWS)[k]);
-  if (e.key === 'w' && WEATHERS.length > 1) { weatherPicked = true; setWeatherAuto(false); setWeather(WEATHERS[(WEATHERS.indexOf(trans ? trans.to : weather) + 1) % WEATHERS.length]); }
+  if (e.key === 'w' && WEATHERS.length === 3) { weatherPicked = true; setWeatherAuto(false); const i = EVENTS.indexOf(sky.event) + 1; setSky({ event: EVENTS[i % 4], night: i === 4 ? !sky.night : sky.night }); }   // steps through all eight
   if (e.key === 's') setSaver(true);
 });
 
@@ -1316,7 +1383,7 @@ if (TRAINS[query.get('train')]) { $('train').value = query.get('train'); showFac
 await sendTrain();                                          // greet the visitor with a first arrival
 if (query.has('screensaver')) setSaver(true, false);
 
-window.__scene = { camera, controls, renderer, runs, tick, sendTrain, sound, setSound, manual: () => renderer.setAnimationLoop(null), setMode: (m) => { mode = m; }, setView, setAuto, setWeather, setSaver, sendBirds, wv, state: () => ({ weather, trans: !!trans, saver: saver && saver.shot, flock: flock && flock.root.position.toArray() }) };
+window.__scene = { camera, controls, renderer, runs, tick, sendTrain, sound, setSound, manual: () => renderer.setAnimationLoop(null), setMode: (m) => { mode = m; }, setView, setAuto, setWeather, setSky, sky, fx, setSaver, sendBirds, wv, state: () => ({ weather, trans: !!trans, saver: saver && saver.shot, flock: flock && flock.root.position.toArray() }) };
 </script>
 </body>
 </html>
