@@ -133,6 +133,178 @@
     "c",
     "a"
    ]
+  },
+  "longdistance": {
+   "cars": {
+    "loco": "car_ld_loco",
+    "coach": "car_ld_coach"
+   },
+   "lengths": {
+    "loco": 21.9,
+    "coach": 25.9
+   },
+   "gap": 0.4,
+   "consist": [
+    "loco",
+    "loco",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach"
+   ]
+  },
+  "e5": {
+   "cars": {
+    "head": "car_e5_head",
+    "mid": "car_e5_mid"
+   },
+   "lengths": {
+    "head": 26.3,
+    "mid": 25.0
+   },
+   "gap": 0.25,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ]
+  },
+  "tgv": {
+   "cars": {
+    "head": "car_tgv_head",
+    "mid": "car_tgv_mid"
+   },
+   "lengths": {
+    "head": 22.1,
+    "mid": 18.7
+   },
+   "gap": 0.25,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ]
+  },
+  "ice3": {
+   "cars": {
+    "head": "car_ice_head",
+    "mid": "car_ice_mid"
+   },
+   "lengths": {
+    "head": 25.8,
+    "mid": 24.8
+   },
+   "gap": 0.25,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ]
+  },
+  "ic125": {
+   "cars": {
+    "head": "car_hst_head",
+    "mid": "car_hst_mid"
+   },
+   "lengths": {
+    "head": 17.8,
+    "mid": 23.0
+   },
+   "gap": 0.35,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ]
+  },
+  "fuxing": {
+   "cars": {
+    "head": "car_cr_head",
+    "mid": "car_cr_mid"
+   },
+   "lengths": {
+    "head": 27.2,
+    "mid": 25.0
+   },
+   "gap": 0.25,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "mid",
+    "tail"
+   ]
+  },
+  "tangara": {
+   "cars": {
+    "head": "car_tangara_head",
+    "mid": "car_tangara_mid"
+   },
+   "lengths": {
+    "head": 20.3,
+    "mid": 20.3
+   },
+   "gap": 0.25,
+   "consist": [
+    "head",
+    "mid",
+    "mid",
+    "tail",
+    "head",
+    "mid",
+    "mid",
+    "tail"
+   ]
+  },
+  "mallard": {
+   "cars": {
+    "loco": "car_a4_loco",
+    "tender": "car_a4_tender",
+    "coach": "car_a4_coach"
+   },
+   "lengths": {
+    "loco": 14.6,
+    "tender": 7.6,
+    "coach": 18.8
+   },
+   "gap": 0.3,
+   "consist": [
+    "loco",
+    "tender",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach",
+    "coach"
+   ]
   }
  }
 }

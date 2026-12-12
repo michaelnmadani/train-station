@@ -102,6 +102,22 @@ const TRAINS = {
     facts: [['Operator', 'Journey Beyond'], ['Top speed', '115 km/h'], ['Power', 'Diesel locomotives'], ['Route', 'Sydney to Perth, 4,352 km']] },
   ausfreight: { name: 'Australian container freight', country: 'Australia', cruise: 24, passOnly: true, engine: 'diesel', horn: 'aussie', heavy: true, note: 'Two NR class diesels with a container train, the kind that links Australia\u2019s east and west coasts. Real ones can be 1.8 km long; this one is shortened. It does not stop here.',
     facts: [['Operator', 'Pacific National'], ['Top speed', '115 km/h'], ['Power', 'Diesel locomotives'], ['Load', 'Shipping containers']] },
+  longdistance: { name: 'Amtrak long-distance', country: 'United States', cruise: 30, engine: 'diesel', horn: 'amtrak', note: 'The trains that cross America in two or three days: Siemens Charger diesels pulling double-deck Superliner sleeping cars, coaches and a glass-roofed lounge.',
+    facts: [['Operator', 'Amtrak'], ['Top speed', '79 mph (127 km/h) on most routes'], ['Power', 'Diesel locomotives'], ['Routes', 'Chicago to the West Coast']] },
+  e5: { name: 'Shinkansen E5 Hayabusa', country: 'Japan', cruise: 50, engine: 'electric', horn: 'shinkansen', note: 'Japan\u2019s fastest bullet train. The 15 m nose is that long to stop a pressure boom when it enters tunnels at speed.',
+    facts: [['Operator', 'JR East'], ['Top speed', '320 km/h'], ['Power', 'Electric, overhead line'], ['Route', 'Tokyo to Hokkaido']] },
+  tgv: { name: 'TGV Duplex', country: 'France', cruise: 48, engine: 'electric', horn: 'euro', note: 'France\u2019s double-deck high-speed train: a power car at each end and two floors of seats between them. A modified TGV holds the rail speed record, 574.8 km/h.',
+    facts: [['Operator', 'SNCF'], ['Top speed', '320 km/h'], ['Power', 'Electric, overhead line'], ['Seats', 'About 510 on two decks']] },
+  ice3: { name: 'ICE 3', country: 'Germany', cruise: 48, engine: 'electric', horn: 'euro', note: 'Germany\u2019s high-speed train has no locomotive: the motors are spread under the cars along its length, so passengers can sit right behind the driver and look ahead.',
+    facts: [['Operator', 'Deutsche Bahn'], ['Top speed', '300 km/h in service'], ['Power', 'Electric, overhead line'], ['Route', 'Cologne to Frankfurt and beyond']] },
+  ic125: { name: 'InterCity 125', country: 'United Kingdom', cruise: 40, engine: 'diesel', horn: 'british', note: 'The 1976 High Speed Train, in its original British Rail blue and yellow. It is still the fastest diesel train in the world, at 148 mph on test.',
+    facts: [['Operator', 'British Rail'], ['Top speed', '125 mph (201 km/h)'], ['Power', 'Diesel, a power car at each end'], ['In service', '1976 to the 2020s']] },
+  fuxing: { name: 'CR400 Fuxing', country: 'China', cruise: 52, engine: 'electric', horn: 'china', note: 'The fastest scheduled trains in the world run on the Beijing to Shanghai line: 1,318 km in about four and a half hours.',
+    facts: [['Operator', 'China Railway'], ['Top speed', '350 km/h'], ['Power', 'Electric, overhead line'], ['Route', 'Beijing to Shanghai']] },
+  tangara: { name: 'Sydney Tangara', country: 'Australia', cruise: 26, engine: 'electric', horn: 'suburban', note: 'A double-deck suburban train from Sydney, in service since 1988. \u201cTangara\u201d is an Aboriginal word meaning \u201cto go\u201d. Two four-car sets run coupled together.',
+    facts: [['Operator', 'Sydney Trains'], ['Top speed', '115 km/h'], ['Power', 'Electric, overhead line'], ['Built', '1987 to 1995, Newcastle NSW']] },
+  mallard: { name: 'LNER A4 Mallard', country: 'United Kingdom', cruise: 34, engine: 'steam', horn: 'whistle', note: 'On 3 July 1938 this streamlined locomotive reached 126 mph, a record for steam that has never been beaten. Here it pulls varnished teak coaches.',
+    facts: [['Operator', 'London and North Eastern Railway'], ['Top speed', '126 mph (203 km/h), 1938'], ['Power', 'Steam, coal fired'], ['Built', 'Doncaster, 1938']] },
 };
 
 let renderer;
@@ -255,12 +271,12 @@ const trainLight = (() => {
   return side.mul(w.x).add(y.mul(w.y)).add(z.mul(w.z));
 })();
 const PAINT = { tr_white: '#eceef0', tr_silver: '#a9adb2', tr_blue: '#12305f', tr_red: '#b3161b', tr_window: '#07090b', tr_dark: '#1b1b1d', tr_roof: '#7d8085', tr_light: '#fff6d8', tr_door: '#c9ccd0',
-  tr_yellow: '#e0a80f', tr_navy: '#10204f', tr_pnblue: '#134a9c',
+  tr_yellow: '#e0a80f', tr_navy: '#10204f', tr_pnblue: '#134a9c', tr_green: '#0f6b58', tr_pink: '#d9478a', tr_teak: '#7a4a22', tr_garter: '#123f8c', tr_brblue: '#1d3f66', tr_brgrey: '#c2c2ba', tr_tgvblue: '#1b4c96', tr_wheel: '#5a1512', tr_cream: '#d8d0ae',
   tr_fluted: () => color('#b9bdc2').mul(sin(positionLocal.y.mul(Math.PI / 0.045)).mul(0.1).add(0.9)),             // ribbed stainless steel; the ribs belong to the car, so they use its own coordinates
   ...Object.fromEntries(Object.entries({ red: '#9c2a1f', blue: '#1c4a8a', green: '#1f6a3a', orange: '#c8641a', grey: '#8a8d90', white: '#d9d9d4' })
     .map(([k, c]) => ['tr_c_' + k, () => color(c).mul(sin(positionLocal.x.mul(Math.PI / 0.14)).mul(0.09).add(0.91))])),   // corrugated container walls
 };
-const GLOSS = { tr_window: 0.05, tr_dark: 0.7, tr_roof: 0.55, tr_fluted: 0.2, tr_silver: 0.25 };
+const GLOSS = { tr_window: 0.05, tr_dark: 0.7, tr_roof: 0.55, tr_fluted: 0.2, tr_silver: 0.25, tr_teak: 0.3, tr_garter: 0.22, tr_wheel: 0.6 };
 function trainMaterial(name) {
   const key = 'train|' + name;
   if (materials.has(key)) return materials.get(key);
@@ -372,6 +388,12 @@ function updateTrains(dt) {
 const HORNS = {
   amtrak: { notes: [311.1, 370.0, 415.3, 493.9, 622.3], gain: 0.085 },     // the five-chime chord of American passenger trains
   aussie: { notes: [233.1, 293.7, 349.2], gain: 0.11 },                      // a lower three-note chord
+  shinkansen: { notes: [392.0, 493.9], gain: 0.1, type: 'triangle' },        // a softer, rounder two-note horn
+  euro: { notes: [370.0, 466.2], gain: 0.1 },
+  china: { notes: [277.2, 349.2, 415.3], gain: 0.1 },
+  suburban: { notes: [415.3, 523.3], gain: 0.085 },
+  british: { notes: [440.0, 349.2], gain: 0.12, seq: true },                 // the British two-tone: high, then low
+  whistle: { notes: [698.5, 880.0, 1046.5], gain: 0.07, type: 'triangle', breath: true },   // a steam chime whistle, with the hiss of the steam itself
 };
 const sound = { on: true, ctx: null, voices: null, master: null, verb: null };
 function noiseBuffer(ctx, seconds, kind) {
@@ -418,6 +440,7 @@ function initSound() {
     v.beat = gain(0, v.diesel.gain); v.beatO = osc('sine', 9.5, v.beat);
     v.whine = gain(0, filter('lowpass', 1800, 0.5, bus));                                          // electric: a soft rising whine
     v.w1 = osc('triangle', 200, v.whine); v.w2 = osc('sine', 400, gain(0.35, v.whine));
+    v.steam = gain(0, bus); loop(pink, filter('bandpass', 700, 0.5, v.steam)); v.chuff = 0;         // steam: exhaust beats, four to each turn of the driving wheels
     v.hiss = gain(0, bus); loop(pink, filter('bandpass', 2400, 0.7, v.hiss));                      // brakes: air and pads
     v.squeal = gain(0, filter('lowpass', 3200, 0.5, bus)); v.s1 = osc('sine', 1450, v.squeal); v.s2 = osc('sine', 2130, gain(0.3, v.squeal));
     return v;
@@ -433,7 +456,13 @@ function tone(v, freqs, t0, len, peak, type = 'sawtooth', to = null) {          
 function horn(i, key, pattern) {                            // pattern: lengths of the blasts, in seconds
   if (!sound.ctx || !sound.on) return;
   const v = sound.voices[i], h = HORNS[TRAINS[key].horn]; let t = sound.ctx.currentTime + 0.05;
-  for (const len of pattern) { tone(v, h.notes, t, len, h.gain); t += len + 0.35; }
+  for (const len of pattern) {
+    if (h.seq) { tone(v, [h.notes[0]], t, len * 0.55, h.gain, h.type); tone(v, [h.notes[1]], t + len * 0.5, len * 0.6, h.gain, h.type); }
+    else tone(v, h.notes, t, len, h.gain, h.type);
+    if (h.breath) { const s = sound.ctx.createBufferSource(), f = sound.ctx.createBiquadFilter(), g = sound.ctx.createGain(); s.buffer = sound.white; s.loop = true; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.8;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.08); g.gain.setValueAtTime(0.05, t + len - 0.15); g.gain.linearRampToValueAtTime(0, t + len + 0.1); s.connect(f); f.connect(g); g.connect(v.hornBus); s.start(t); s.stop(t + len + 0.2); }
+    t += len + 0.35;
+  }
 }
 function chime(i) {                                         // doors: two soft notes
   if (!sound.ctx || !sound.on) return;
@@ -480,8 +509,15 @@ function updateSound(dt) {
     const load = phase === 'depart' ? 1 : phase === 'run' ? 0.6 : phase === 'dwell' ? 0.22 : 0.3;    // how hard the engine is working
     if (T.engine === 'diesel') {
       set(v.diesel.gain, 0.16 + 0.3 * load, 0.4); set(v.beat.gain, 0.05 + 0.08 * load, 0.4); set(v.d1.frequency, 34 + 26 * load, 0.6); set(v.d2.frequency, (34 + 26 * load) * 1.51, 0.6); set(v.beatO.frequency, 7 + 9 * load, 0.6);
-      set(v.whine.gain, 0, 0.2);
+      set(v.whine.gain, 0, 0.2); set(v.steam.gain, 0, 0.2);
+    } else if (T.engine === 'steam') {
+      set(v.diesel.gain, 0, 0.2); set(v.beat.gain, 0, 0.2); set(v.whine.gain, 0, 0.2);
+      const rate = sp / 1.6, blur = clamp01((rate - 7) / 6);                                        // beats per second; above about ten they run together into a roar
+      set(v.steam.gain, phase === 'dwell' ? 0.035 : 0.22 * blur * load + 0.02, 0.25);
+      v.chuff += sp * dt;
+      if (v.chuff > 1.6) { v.chuff %= 1.6; if (sound.on && blur < 1) burst(v, (0.22 + 0.5 * load) * (1 - blur) * (loud + 0.15), 1100, Math.min(0.3, 0.75 / Math.max(1, rate))); }
     } else {
+      set(v.steam.gain, 0, 0.2);
       set(v.diesel.gain, 0, 0.2); set(v.beat.gain, 0, 0.2);
       const f = 150 + sp * 17; set(v.w1.frequency, f, 0.2); set(v.w2.frequency, f * 2.02, 0.2);
       set(v.whine.gain, (phase === 'depart' ? 0.05 : phase === 'brake' ? 0.03 : 0.018) * Math.min(1, sp / 2), 0.3);

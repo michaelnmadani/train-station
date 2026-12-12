@@ -81,6 +81,8 @@ mat('glass_dark', (0.03, 0.04, 0.05), 0.1); mat('bridge_panel', (0.30, 0.42, 0.4
 # train paint
 mat('tr_white', (0.84, 0.85, 0.86), 0.3); mat('tr_silver', (0.60, 0.62, 0.64), 0.35); mat('tr_blue', (0.03, 0.12, 0.32), 0.3); mat('tr_red', (0.62, 0.05, 0.06), 0.3)
 mat('tr_fluted', (0.62, 0.63, 0.65), 0.3); mat('tr_yellow', (0.80, 0.58, 0.04), 0.35); mat('tr_navy', (0.03, 0.06, 0.20), 0.3); mat('tr_pnblue', (0.04, 0.20, 0.50), 0.35)
+mat('tr_green', (0.02, 0.36, 0.30), 0.3); mat('tr_pink', (0.85, 0.25, 0.45), 0.3); mat('tr_teak', (0.36, 0.18, 0.08), 0.4); mat('tr_garter', (0.03, 0.14, 0.42), 0.3); mat('tr_brblue', (0.05, 0.16, 0.32), 0.4)
+mat('tr_brgrey', (0.72, 0.72, 0.68), 0.4); mat('tr_tgvblue', (0.06, 0.20, 0.50), 0.3); mat('tr_wheel', (0.35, 0.05, 0.05), 0.5); mat('tr_cream', (0.82, 0.78, 0.62), 0.4)
 mat('tr_window', (0.02, 0.025, 0.03), 0.06); mat('tr_dark', (0.05, 0.05, 0.055), 0.6); mat('tr_roof', (0.36, 0.37, 0.39), 0.5); mat('tr_light', (0.9, 0.9, 0.85), 0.3); mat('tr_door', (0.70, 0.71, 0.73), 0.3)
 
 # ----------------------------------------------------------------------------- layout
@@ -223,6 +225,9 @@ ROWS = ['skirt', 'lower', 'stripe', 'window', 'upper', 'shoulder', 'crown']     
 SEC_HS = [(0.42, 1.30), (1.08, 1.45), (1.58, 1.47), (1.76, 1.47), (2.74, 1.44), (3.32, 1.36), (3.82, 1.02), (4.03, 0.52)]      # modern high-speed car
 SEC_TUBE = [(0.50, 1.12), (1.00, 1.42), (1.58, 1.56), (1.80, 1.58), (2.52, 1.56), (3.10, 1.42), (3.62, 1.08), (3.92, 0.58)]    # Amfleet: a rounded tube
 SEC_FLAT = [(0.45, 1.38), (1.05, 1.48), (1.60, 1.48), (1.85, 1.48), (2.85, 1.48), (3.38, 1.44), (3.88, 1.10), (4.12, 0.55)]    # classic flat-sided coach
+SEC_DD = [(0.30, 1.30), (0.72, 1.44), (1.55, 1.46), (2.42, 1.46), (3.22, 1.44), (3.70, 1.36), (4.12, 1.02), (4.32, 0.52)]      # double-deck: the 'lower' band is the lower-deck windows
+SEC_SUPER = [(0.35, 1.40), (0.80, 1.52), (1.75, 1.55), (2.85, 1.55), (3.70, 1.55), (4.25, 1.50), (4.70, 1.15), (4.92, 0.60)]   # Amtrak Superliner, taller still
+SEC_A4 = [(0.35, 1.05), (0.90, 1.30), (1.50, 1.36), (1.90, 1.38), (2.60, 1.36), (3.20, 1.22), (3.70, 0.90), (3.95, 0.45)]      # streamlined steam locomotive casing
 SEC_LOCO = [(0.50, 1.36), (1.20, 1.46), (1.70, 1.46), (2.20, 1.46), (2.95, 1.46), (3.55, 1.42), (3.98, 1.15), (4.18, 0.60)]    # diesel locomotive
 def loft(g, xs, section_at, paint, K):
     """Skin a body through cross-sections at xs. section_at(x) gives the +z side's (y, half) points; paint(row, x) names the material."""
@@ -249,7 +254,7 @@ def pantograph(g, x):
     beam(g, 'tr_dark', (x - 0.9, 4.15, 0), (x + 0.25, 4.75, 0), 0.07); beam(g, 'tr_dark', (x + 0.25, 4.75, 0), (x - 0.5, WIRE_Y - RAIL - 0.04, 0), 0.06)
     box(g, 'tr_dark', (x - 0.5, WIRE_Y - RAIL - 0.03, 0), (0.18, 0.05, 1.5))
 
-def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, cab=(0.30, 0.58), paint=None, doors=(), windows=None, panto=None, under=True, axles=2):
+def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, cab=(0.30, 0.58), cab_rows=('upper', 'shoulder', 'crown', 'roof'), paint=None, doors=(), windows=None, panto=None, under=True, axles=2, wheels=None, extra=None):
     """One car, centred on x = 0, front toward +x. nose: length of the tapered front (both: also at the back); tip: height of its point;
     cab: where along the nose the windscreen sits; windows: (pitch, glass width) for separate windows instead of one dark band."""
     g = 'car_' + name; half = length / 2; x_nose = half - nose; x_tail = -half + nose if both else -half
@@ -279,7 +284,7 @@ def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, 
     xs = sorted(x for x in xs if body0 - 1e-6 <= x <= half)
     def paint_at(row, x):
         s = s_of(x)
-        if s > 0 and cab[0] < s < cab[1] and row in ('upper', 'shoulder', 'crown', 'roof'): return 'tr_window'
+        if s > 0 and cab[0] < s < cab[1] and row in cab_rows: return 'tr_window'
         if any(d0 < x < d1 for d0, d1 in doors) and row in ('lower', 'stripe', 'window', 'upper'): return 'tr_window' if row == 'window' else 'tr_door'
         m = paint(row, x, s)
         return 'tr_window' if m == 'WINDOW' and glass(x) else paint('band', x, s) if m == 'WINDOW' else m
@@ -287,8 +292,15 @@ def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, 
     if not both: box(g, 'tr_dark', (-half + 0.13, 2.2, 0), (0.26, 3.1, 2.3))                        # gangway bellows at the back
     if not nose: box(g, 'tr_dark', (half - 0.13, 2.2, 0), (0.26, 3.1, 2.3))
     b0 = x_tail + 2.6 if both else -half + 3.3; b1 = x_nose - 2.6 if nose else half - 3.3
-    for bx in (b0, b1): bogie(g, bx, axles=axles)
-    if under: box(g, 'tr_dark', ((b0 + b1) / 2, 0.66, 0), (max(2.0, b1 - b0 - 5.0), 0.62, 2.5))
+    if wheels:                                                                                      # a steam locomotive's own wheel arrangement
+        for wx, wr in wheels:
+            for s in (-1, 1): cyl(g, 'tr_wheel', (wx, wr, s * 0.62), (wx, wr, s * 0.79), wr, seg=24, smooth=True)
+            cyl(g, 'tr_dark', (wx, wr, -0.62), (wx, wr, 0.62), 0.1, seg=8)
+        box(g, 'tr_dark', ((wheels[0][0] + wheels[-1][0]) / 2, 0.75, 0), (abs(wheels[-1][0] - wheels[0][0]) + 1.0, 0.5, 1.1))
+    else:
+        for bx in (b0, b1): bogie(g, bx, axles=axles)
+        if under: box(g, 'tr_dark', ((b0 + b1) / 2, 0.66, 0), (max(2.0, b1 - b0 - 5.0), 0.62, 2.5))
+    if extra: extra(g)
     if panto is not None: pantograph(g, panto)
     if nose:
         for e in ((1, -1) if both else (1,)):
@@ -342,7 +354,7 @@ def ip_car(row, x, s):
     if row == 'window': return 'WINDOW'
     if row in ('roof', 'crown'): return 'tr_silver'
     return 'tr_fluted'
-train('indianpacific', dict(loco=(car('ip_loco', 22.0, section=SEC_LOCO, nose=2.4, tip=2.3, power=2.6, cab=(0.02, 0.5), paint=nr_ip, axles=3), 22.0),
+train('indianpacific', dict(loco=(car('ip_loco', 22.0, section=SEC_LOCO, nose=1.5, tip=2.75, power=4.5, cab=(0.0, 0.93), cab_rows=('upper',), paint=nr_ip, axles=3), 22.0),
                             coach=(car('ip_coach', 23.4, section=SEC_FLAT, paint=ip_car, windows=(2.25, 1.45), doors=((-11.0, -10.1),)), 23.4)), ['loco', 'loco'] + ['coach'] * 7, gap=0.4)
 
 # --- Australian freight: two Pacific National NR class diesels and container wagons
@@ -353,12 +365,122 @@ def nr_pn(row, x, s):                                                           
     return 'tr_yellow' if row == 'stripe' else 'tr_pnblue'
 BOXES = ['tr_c_red', 'tr_c_blue', 'tr_c_green', 'tr_c_orange', 'tr_c_grey', 'tr_c_white']
 for b in BOXES: mat(b, {'red': (0.45, 0.08, 0.06), 'blue': (0.06, 0.16, 0.38), 'green': (0.08, 0.28, 0.14), 'orange': (0.62, 0.25, 0.04), 'grey': (0.4, 0.4, 0.42), 'white': (0.8, 0.8, 0.78)}[b[5:]], 0.5)
-train('ausfreight', dict(loco=(car('freight_loco', 22.0, section=SEC_LOCO, nose=2.4, tip=2.3, power=2.6, cab=(0.02, 0.5), paint=nr_pn, axles=3), 22.0),
+train('ausfreight', dict(loco=(car('freight_loco', 22.0, section=SEC_LOCO, nose=1.5, tip=2.75, power=4.5, cab=(0.0, 0.93), cab_rows=('upper',), paint=nr_pn, axles=3), 22.0),
                          a=(wagon('freight_a', 20.0, [(-3.4, 12.19, 'tr_c_red'), (6.2, 6.06, 'tr_c_grey')]), 20.0),
                          b=(wagon('freight_b', 20.0, [(-6.2, 6.06, 'tr_c_green'), (3.4, 12.19, 'tr_c_blue')]), 20.0),
                          c=(wagon('freight_c', 20.0, [(-6.4, 6.06, 'tr_c_orange'), (0, 6.06, 'tr_c_white'), (6.4, 6.06, 'tr_c_blue')]), 20.0),
                          d=(wagon('freight_d', 20.0, [(3.4, 12.19, 'tr_c_orange')]), 20.0)),
       ['loco', 'loco'] + list('abcadbcabdca'), gap=0.5)
+
+# --- Amtrak long-distance: two Siemens Charger diesels and double-deck Superliner cars
+def charger(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row in ('roof', 'crown'): return 'tr_roof'
+    if row == 'stripe': return 'tr_red'
+    if s > 0.02: return 'tr_blue'
+    return 'tr_silver' if row == 'lower' else 'tr_blue'
+def superliner(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row == 'window': return 'WINDOW'
+    if row == 'band': return 'tr_blue'
+    if row == 'upper': return 'tr_red' if False else 'tr_fluted'
+    if row in ('roof', 'crown'): return 'tr_silver'
+    return 'tr_fluted'
+train('longdistance', dict(loco=(car('ld_loco', 21.9, section=SEC_LOCO, nose=2.6, tip=1.9, power=1.25, cab=(0.25, 0.8), paint=charger), 21.9),
+                           coach=(car('ld_coach', 25.9, section=SEC_SUPER, paint=superliner, windows=(2.1, 1.5), doors=((-0.65, 0.65),)), 25.9)), ['loco', 'loco'] + ['coach'] * 7, gap=0.4)
+
+# --- Shinkansen E5 (Japan): jade green over white with a pink stripe, and a 15 m nose
+def e5(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark' if row == 'floor' else 'tr_white'
+    if row == 'lower': return 'tr_white'
+    if row == 'stripe': return 'tr_pink'
+    if row == 'window': return 'WINDOW' if s == 0 else 'tr_green'
+    return 'tr_green'
+train('e5', dict(head=(car('e5_head', 26.3, nose=15.0, tip=1.25, power=2.0, cab=(0.50, 0.66), paint=e5, windows=(1.3, 0.75), doors=((-12.3, -11.4),)), 26.3),
+                 mid=(car('e5_mid', 25.0, paint=e5, windows=(1.3, 0.75), doors=((-11.9, -11.0), (11.0, 11.9)), panto=0.0), 25.0)), ['head'] + ['mid'] * 6 + ['tail'])
+
+# --- TGV Duplex (France): silver and blue, single-deck power cars and double-deck trailers
+def tgv(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row in ('roof', 'crown'): return 'tr_roof'
+    if row == 'window': return 'tr_tgvblue' if s > 0 else 'WINDOW'
+    if row == 'band': return 'tr_tgvblue'
+    if s > 0.45: return 'tr_tgvblue'
+    return 'tr_silver'
+def tgv_dd(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row in ('roof', 'crown'): return 'tr_roof'
+    if row in ('window', 'lower'): return 'WINDOW'
+    if row == 'band': return 'tr_tgvblue'
+    return 'tr_silver'
+train('tgv', dict(head=(car('tgv_head', 22.1, nose=6.2, tip=1.5, power=1.5, cab=(0.30, 0.56), paint=tgv, windows=(3.0, 0.9), panto=-7.5), 22.1),
+                  mid=(car('tgv_mid', 18.7, section=SEC_DD, paint=tgv_dd, windows=(1.9, 1.35), doors=((-8.7, -7.8),)), 18.7)), ['head'] + ['mid'] * 6 + ['tail'])
+
+# --- ICE 3 (Germany): white with a red stripe and one unbroken dark window band
+def ice(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark' if row == 'floor' else 'tr_brgrey'
+    if row in ('roof', 'crown'): return 'tr_roof' if s == 0 else 'tr_white'
+    if row == 'stripe': return 'tr_red'
+    if row == 'window': return 'tr_window' if s < 0.25 else 'tr_white'
+    return 'tr_white'
+train('ice3', dict(head=(car('ice_head', 25.8, nose=7.2, tip=1.45, power=1.8, cab=(0.22, 0.60), paint=ice, doors=((-12.0, -11.1),)), 25.8),
+                   mid=(car('ice_mid', 24.8, paint=ice, doors=((-11.6, -10.7), (10.7, 11.6)), panto=3.0), 24.8)), ['head'] + ['mid'] * 6 + ['tail'])
+
+# --- InterCity 125 (UK): the 1970s diesel in British Rail blue and grey with yellow ends
+def hst(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row in ('roof', 'crown'): return 'tr_roof'
+    if s > 0.02 or x > 4.5: return 'tr_yellow'
+    return 'tr_brblue'
+def mk3(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row in ('roof', 'crown'): return 'tr_roof'
+    if row == 'window': return 'WINDOW'
+    if row in ('band', 'upper'): return 'tr_brgrey'
+    return 'tr_brblue'
+train('ic125', dict(head=(car('hst_head', 17.8, nose=4.4, tip=1.35, power=1.05, cab=(0.30, 0.78), paint=hst), 17.8),
+                    mid=(car('hst_mid', 23.0, section=SEC_FLAT, paint=mk3, windows=(1.9, 1.35), doors=((-11.0, -10.1), (10.1, 11.0))), 23.0)), ['head'] + ['mid'] * 6 + ['tail'], gap=0.35)
+
+# --- CR400 Fuxing (China): white, a dark window band and a red sweep
+def fuxing(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark' if row == 'floor' else 'tr_brgrey'
+    if row in ('roof', 'crown'): return 'tr_roof' if s == 0 else 'tr_white'
+    if row == 'stripe': return 'tr_red'
+    if row == 'window': return 'tr_window' if s < 0.2 else 'tr_red'
+    if s > 0.2 and row == 'lower': return 'tr_red'
+    return 'tr_white'
+train('fuxing', dict(head=(car('cr_head', 27.2, nose=9.6, tip=1.4, power=1.85, cab=(0.34, 0.62), paint=fuxing, doors=((-12.6, -11.7),)), 27.2),
+                     mid=(car('cr_mid', 25.0, paint=fuxing, doors=((-11.7, -10.8), (10.8, 11.7)), panto=4.0), 25.0)), ['head'] + ['mid'] * 6 + ['tail'])
+
+# --- Sydney Tangara (Australia): a stainless double-deck suburban train
+def tangara(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row in ('roof', 'crown'): return 'tr_roof'
+    if s > 0.02: return 'tr_yellow' if row in ('lower', 'stripe') else 'tr_dark'
+    if row in ('window', 'lower'): return 'WINDOW'
+    return 'tr_fluted'
+train('tangara', dict(head=(car('tangara_head', 20.3, section=SEC_DD, nose=1.3, tip=2.5, power=3.5, cab=(0.0, 0.92), cab_rows=('window', 'upper'), paint=tangara, windows=(1.55, 1.2), doors=((-7.2, -5.6), (3.4, 5.0)), panto=-2.0), 20.3),
+                      mid=(car('tangara_mid', 20.3, section=SEC_DD, paint=tangara, windows=(1.55, 1.2), doors=((-6.4, -4.8), (4.8, 6.4))), 20.3)), ['head', 'mid', 'mid', 'tail', 'head', 'mid', 'mid', 'tail'])
+
+# --- LNER A4 "Mallard" (UK): the streamlined steam locomotive, its tender, and teak coaches
+def a4(row, x, s):
+    if row == 'floor': return 'tr_dark'
+    if row == 'window' and x < -5.3: return 'tr_window'                                             # cab side windows
+    if row in ('roof', 'crown') and s > 0.15: return 'tr_dark'                                       # the black smokebox top of the wedge front
+    return 'tr_garter'
+def a4_extra(g):
+    cyl(g, 'tr_dark', (4.2, 3.55, 0), (4.2, 3.95, 0), 0.34, 0.30, seg=16)                           # chimney
+    for s in (-1, 1): box(g, 'tr_dark', (1.2, 1.02, s * 0.86), (5.2, 0.12, 0.08))                    # coupling rods
+    box(g, 'tr_dark', (7.3, 0.95, 0), (0.25, 0.3, 2.3))                                              # buffer beam
+def tender(row, x, s): return 'tr_dark' if row in ('floor', 'roof', 'crown') else 'tr_garter'
+def teak(row, x, s):
+    if row in ('skirt', 'floor'): return 'tr_dark'
+    if row in ('roof', 'crown'): return 'tr_brgrey'
+    if row == 'window': return 'WINDOW'
+    return 'tr_teak'
+train('mallard', dict(loco=(car('a4_loco', 14.6, section=SEC_A4, nose=5.2, tip=1.3, power=1.15, cab=(2, 3), paint=a4, wheels=[(-5.6, 0.56), (-3.1, 1.02), (-0.9, 1.02), (1.3, 1.02), (3.9, 0.48), (5.3, 0.48)], extra=a4_extra), 14.6),
+                      tender=(car('a4_tender', 7.6, section=[(y, h * 0.96) for y, h in SEC_A4[:5]] + [(3.0, 1.30), (3.15, 1.0), (3.2, 0.5)], paint=tender, wheels=[(-2.7, 0.6), (-0.9, 0.6), (0.9, 0.6), (2.7, 0.6)]), 7.6),
+                      coach=(car('a4_coach', 18.8, section=SEC_FLAT, paint=teak, windows=(1.85, 1.3), doors=((-9.0, -8.2), (8.2, 9.0))), 18.8)), ['loco', 'tender'] + ['coach'] * 7, gap=0.3)
 CAR_GROUPS = [g for t in TRAINS.values() for g in t['cars'].values()]
 
 # ----------------------------------------------------------------------------- into Blender
