@@ -865,7 +865,7 @@ function setPanel(open, remember = true) {                  // the controls fold
   if (remember) try { localStorage.setItem('panel', open ? 'open' : 'min'); } catch {}
 }
 $('btn-panel').addEventListener('click', () => setPanel($('panel').classList.contains('min')));
-{ let saved = null; try { saved = localStorage.getItem('panel'); } catch {} setPanel(saved ? saved === 'open' : window.innerWidth > 640, false); }
+{ let saved = null; try { saved = localStorage.getItem('panel'); } catch {} setPanel(saved ? saved === 'open' : window.innerWidth > 640 && window.innerHeight > 520, false); }
 $('btn-next').addEventListener('click', () => sendTrain());
 $('backend').textContent = (isWebGPU ? 'Rendering with WebGPU' : 'Rendering with WebGL 2') + (meta.quality === 'draft' ? ' · draft bake' : '');
 
