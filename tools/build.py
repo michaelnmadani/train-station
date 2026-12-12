@@ -78,6 +78,11 @@ mat('town_a', (0.55, 0.50, 0.44)); mat('town_b', (0.40, 0.27, 0.22)); mat('town_
 mat('steel', (0.45, 0.47, 0.49), 0.5); mat('steel_dark', (0.12, 0.13, 0.15), 0.5); mat('wood', (0.36, 0.22, 0.12), 0.6); mat('sign_blue', (0.05, 0.14, 0.34), 0.5); mat('white', (0.85, 0.85, 0.83), 0.5)
 mat('lamp', (0.85, 0.85, 0.8), 0.4); mat('rail_steel', (0.55, 0.52, 0.50), 0.35, 1.0); mat('wire', (0.10, 0.09, 0.08), 0.5); mat('leaf', (0.08, 0.14, 0.05)); mat('trunk', (0.20, 0.15, 0.10))
 mat('glass_dark', (0.03, 0.04, 0.05), 0.1); mat('bridge_panel', (0.30, 0.42, 0.46), 0.5)
+mat('glass_lit', (0.5, 0.4, 0.25), 0.3); mat('door_green', (0.06, 0.16, 0.12), 0.5); mat('pot', (0.5, 0.25, 0.15)); mat('town_tile', (0.36, 0.16, 0.10)); mat('flower', (0.7, 0.25, 0.3)); mat('bush', (0.07, 0.15, 0.05))
+mat('vend', (0.55, 0.08, 0.08), 0.4); mat('tyre', (0.03, 0.03, 0.03)); mat('car_glass', (0.03, 0.04, 0.05), 0.1); mat('poster_a', (0.6, 0.4, 0.15)); mat('poster_b', (0.15, 0.4, 0.5)); mat('poster_c', (0.5, 0.2, 0.3))
+CAR_COLOURS = {'car_red': (0.45, 0.04, 0.04), 'car_blue': (0.05, 0.12, 0.35), 'car_white': (0.8, 0.8, 0.8), 'car_silver': (0.5, 0.52, 0.54), 'car_black': (0.03, 0.03, 0.035), 'car_green': (0.06, 0.22, 0.14)}
+for k, c in CAR_COLOURS.items(): mat(k, c, 0.3)
+EMIT = {'lamp': ((1.0, 0.80, 0.55), 22.0), 'glass_lit': ((1.0, 0.72, 0.42), 2.6)}                 # surfaces that give off light in the bake: lamps and lit windows
 # train paint
 mat('tr_white', (0.84, 0.85, 0.86), 0.3); mat('tr_silver', (0.60, 0.62, 0.64), 0.35); mat('tr_blue', (0.03, 0.12, 0.32), 0.3); mat('tr_red', (0.62, 0.05, 0.06), 0.3)
 mat('tr_fluted', (0.62, 0.63, 0.65), 0.3); mat('tr_yellow', (0.80, 0.58, 0.04), 0.35); mat('tr_navy', (0.03, 0.06, 0.20), 0.3); mat('tr_pnblue', (0.04, 0.20, 0.50), 0.35)
@@ -143,6 +148,52 @@ for a in range(4):                                                              
     d = np.array([math.sin(a * math.pi / 2), 0, math.cos(a * math.pi / 2)]); c0 = np.array([BX, PLAT_Y + 13.6, BZ]) + d * 3.2
     cyl('building', 'white', c0, c0 + d * 0.12, 1.75, seg=32); cyl('building', 'stone', c0 - d * 0.02, c0 + d * 0.06, 1.95, seg=32, cap0=False)
 slab('building', 'paving', BX - 34, BX + 34, 0, PLAT_Y, BZ + 5.4, -PB)                                        # paved link between building and platform
+def window(x, zf, sg, y0, w, h, lit=False, arch=True):
+    """A window on a wall facing sg along z: stone surround, glass set back inside it, glazing bars."""
+    slab('building', 'stone', x - w / 2 - 0.16, x + w / 2 + 0.16, y0 - 0.16, y0 + h + 0.18, zf, zf + sg * 0.13)
+    slab('building', 'glass_lit' if lit else 'glass_dark', x - w / 2, x + w / 2, y0, y0 + h, zf, zf + sg * 0.15)
+    slab('building', 'white', x - 0.035, x + 0.035, y0, y0 + h, zf, zf + sg * 0.17); slab('building', 'white', x - w / 2, x + w / 2, y0 + h * 0.62, y0 + h * 0.62 + 0.06, zf, zf + sg * 0.17)
+    slab('building', 'stone', x - w / 2 - 0.3, x + w / 2 + 0.3, y0 - 0.3, y0 - 0.16, zf, zf + sg * 0.24)                # sill
+    if arch: slab('building', 'stone', x - 0.2, x + 0.2, y0 + h + 0.18, y0 + h + 0.5, zf, zf + sg * 0.16)              # keystone
+def door(x, zf, sg, y0, w=1.9, h=2.7):
+    slab('building', 'stone', x - w / 2 - 0.2, x + w / 2 + 0.2, y0, y0 + h + 0.85, zf, zf + sg * 0.13)
+    slab('building', 'door_green', x - w / 2, x + w / 2, y0, y0 + h, zf, zf + sg * 0.16); slab('building', 'glass_lit', x - w / 2, x + w / 2, y0 + h + 0.08, y0 + h + 0.7, zf, zf + sg * 0.15)
+    slab('building', 'stone', x - 0.03, x + 0.03, y0, y0 + h, zf, zf + sg * 0.18)
+    for dx in (-0.45, 0.45): slab('building', 'glass_dark', x + dx - 0.28, x + dx + 0.28, y0 + 1.3, y0 + 2.3, zf, zf + sg * 0.18)
+BAYS = [BX - 34 + 2.125 + 4.25 * k for k in range(16)]
+for sg in (1, -1):
+    zf = BZ + sg * 5.4
+    for k, x in enumerate(BAYS):
+        if abs(x - BX) < 4.4: continue
+        lit = (k * 7 + (3 if sg > 0 else 5)) % 3 == 0
+        if sg > 0 and k % 4 == 1: door(x, zf, sg, PLAT_Y)
+        else: window(x, zf, sg, PLAT_Y + 0.95, 1.7, 2.35, lit)
+        window(x, zf, sg, PLAT_Y + 4.35, 1.5, 1.85, (k * 5 + sg) % 4 == 0, arch=False)
+for ex in (-1, 1):                                                                                           # end walls: one window on each floor, a round one in the gable
+    xf = BX + ex * 34
+    for y0, h in ((PLAT_Y + 0.95, 2.35), (PLAT_Y + 4.35, 1.85)):
+        slab('building', 'stone', xf, xf + ex * 0.13, y0 - 0.16, y0 + h + 0.18, BZ - 1.0, BZ + 1.0); slab('building', 'glass_dark', xf, xf + ex * 0.15, y0, y0 + h, BZ - 0.85, BZ + 0.85)
+    cyl('building', 'stone', (xf, PLAT_Y + 8.4, BZ), (xf + ex * 0.12, PLAT_Y + 8.4, BZ), 0.75, seg=20); cyl('building', 'glass_dark', (xf, PLAT_Y + 8.4, BZ), (xf + ex * 0.15, PLAT_Y + 8.4, BZ), 0.55, seg=20)
+for cx in (BX - 27, BX - 12, BX + 12, BX + 27):                                                             # chimneys on the ridge
+    slab('building', 'brick', cx - 0.7, cx + 0.7, PLAT_Y + 8.6, PLAT_Y + 12.0, BZ - 0.5, BZ + 0.5); slab('building', 'stone', cx - 0.85, cx + 0.85, PLAT_Y + 12.0, PLAT_Y + 12.25, BZ - 0.65, BZ + 0.65)
+    for dx in (-0.35, 0.35): cyl('building', 'pot', (cx + dx, PLAT_Y + 12.25, BZ), (cx + dx, PLAT_Y + 12.85, BZ), 0.17, 0.14, seg=10)
+slab('building', 'stone', BX - 3.35, BX + 3.35, PLAT_Y + 11.4, PLAT_Y + 11.7, BZ - 3.35, BZ + 3.35)        # tower: string courses, belfry openings, a finial
+slab('building', 'stone', BX - 3.35, BX + 3.35, PLAT_Y + 7.6, PLAT_Y + 7.9, BZ - 3.35, BZ + 3.35)
+for a in range(4):
+    d = np.array([math.sin(a * math.pi / 2), 0, math.cos(a * math.pi / 2)]); t = np.array([d[2], 0, -d[0]])
+    for o in (-1.1, 1.1):
+        c = np.array([BX, PLAT_Y + 9.7, BZ]) + d * 3.2 + t * o
+        box('building', 'stone', c + d * 0.05, (abs(t[0]) * 1.2 + abs(d[0]) * 0.12, 2.5, abs(t[2]) * 1.2 + abs(d[2]) * 0.12)); box('building', 'glass_dark', c + d * 0.07, (abs(t[0]) * 0.9 + abs(d[0]) * 0.12, 2.2, abs(t[2]) * 0.9 + abs(d[2]) * 0.12))
+cyl('building', 'steel_dark', (BX, PLAT_Y + 21.3, BZ), (BX, PLAT_Y + 23.6, BZ), 0.07, 0.02, seg=8); blob('building', 'stone', (BX, PLAT_Y + 21.7, BZ), 0.28, sy=1.0, seg=10, rings=6)
+# entrance on the town side: steps up to a porch on four columns
+EZ = BZ - 5.4
+slab('building', 'stone', BX - 5.2, BX + 5.2, 0, PLAT_Y, EZ - 3.4, EZ)
+for i in range(8): slab('building', 'stone', BX - 4.2, BX + 4.2, 0, PLAT_Y * (8 - i) / 9, EZ - 3.4 - 0.34 * (i + 1), EZ - 3.4 - 0.34 * i)
+for cx in (-4.3, -1.6, 1.6, 4.3): cyl('building', 'stone', (BX + cx, PLAT_Y, EZ - 2.8), (BX + cx, PLAT_Y + 4.3, EZ - 2.8), 0.34, 0.28, seg=16); slab('building', 'stone', BX + cx - 0.45, BX + cx + 0.45, PLAT_Y + 4.3, PLAT_Y + 4.55, EZ - 3.25, EZ - 2.35)
+slab('building', 'stone', BX - 5.3, BX + 5.3, PLAT_Y + 4.55, PLAT_Y + 5.2, EZ - 3.5, EZ)
+G('building').add([(BX - 5.3, PLAT_Y + 5.2, EZ - 3.5), (BX + 5.3, PLAT_Y + 5.2, EZ - 3.5), (BX, PLAT_Y + 6.9, EZ - 3.5), (BX - 5.3, PLAT_Y + 5.2, EZ), (BX + 5.3, PLAT_Y + 5.2, EZ), (BX, PLAT_Y + 6.9, EZ)], [(0, 2, 1), (0, 3, 5, 2), (1, 2, 5, 4), (0, 1, 4, 3)], 'stone')
+door(BX, EZ, -1, PLAT_Y, 2.6, 3.1)
+for dx in (-3.6, 3.6): window(BX + dx, EZ, -1, PLAT_Y + 0.95, 1.2, 2.35, True)
 
 # --- footbridge with stair flights and lift towers
 FX = 40.0; DECK = PLAT_Y + 6.4
@@ -159,15 +210,36 @@ for s in (-1, 1):
     for dz in (-1.0, 1.0): box('building', 'bridge_panel', (FX - 1.9 - run / 2, (PLAT_Y + DECK) / 2 + 0.55, s * 9.9 + dz), (math.hypot(run, DECK - PLAT_Y), 1.1, 0.06), rot=rotz(ang))
 
 # --- town behind the station and a road on the near side
-TOWN = []
-for k in range(30):
+TOWN = [(150.0, -66.0, 14.0, 30.0), (-205.0, -58.0, 12.0, 12.0)]
+CH = TOWN[0]                                                                                                  # a stone church with a spire
+slab('town', 'stone', CH[0] - 5, CH[0] + 5, 0, 11, CH[1] - 12, CH[1] + 12)
+for sx in (-1, 1): box('town', 'slate', (CH[0] + sx * 2.9, 13.2, CH[1]), (0.3, 7.6, 24.6), rot=rotz(-sx * 0.87))
+for ez in (-1, 1): G('town').add([(CH[0] - 5, 11, CH[1] + ez * 12), (CH[0] + 5, 11, CH[1] + ez * 12), (CH[0], 15.4, CH[1] + ez * 12)], [(0, 1, 2)], 'stone')
+slab('town', 'stone', CH[0] - 3, CH[0] + 3, 0, 22, CH[1] + 12, CH[1] + 18)
+G('town').add([(CH[0] - 3.2, 22, CH[1] + 11.8), (CH[0] + 3.2, 22, CH[1] + 11.8), (CH[0] + 3.2, 22, CH[1] + 18.2), (CH[0] - 3.2, 22, CH[1] + 18.2), (CH[0], 38, CH[1] + 15)], [(0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0), (0, 1, 2, 3)], 'slate')
+WT = TOWN[1]                                                                                                  # a water tower
+cyl('town', 'steel', (WT[0], 15, WT[1]), (WT[0], 20.5, WT[1]), 4.2, seg=20); cyl('town', 'steel', (WT[0], 20.5, WT[1]), (WT[0], 22.3, WT[1]), 4.2, 0.4, seg=20); cyl('town', 'steel', (WT[0], 13.6, WT[1]), (WT[0], 15, WT[1]), 1.5, 4.2, seg=20, cap0=False)
+for a in range(6): ca, sa = math.cos(a * math.pi / 3), math.sin(a * math.pi / 3); beam('town', 'steel', (WT[0] + 4.6 * ca, 0, WT[1] + 4.6 * sa), (WT[0] + 3.4 * ca, 15.2, WT[1] + 3.4 * sa), 0.3)
+cyl('town', 'steel', (WT[0], 0, WT[1]), (WT[0], 14, WT[1]), 0.5, seg=10)
+for k in range(46):
     w, d, h = rng.uniform(12, 26), rng.uniform(10, 18), rng.uniform(7, 22)
     x, z = rng.uniform(-235, 235), rng.uniform(-92, -44)
-    if abs(x - BX) < 52 and z > -36: continue
+    if abs(x - BX) < 46 + w / 2 and z + d / 2 > -46: continue
     if any(abs(x - a) < (w + c) / 2 + 2 and abs(z - b) < (d + e) / 2 + 2 for a, b, c, e in TOWN): continue
     TOWN.append((x, z, w, d)); m = ('town_a', 'town_b', 'town_c')[k % 3]
-    slab('town', m, x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2); slab('town', 'town_roof', x - w / 2 - 0.3, x + w / 2 + 0.3, h, h + 0.5, z - d / 2 - 0.3, z + d / 2 + 0.3)
+    slab('town', m, x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2)
+    if h < 13:                                                                                                # lower buildings get a tiled, pitched roof and a chimney
+        rise = d * 0.28; ang = math.atan2(rise, d / 2); L = math.hypot(rise, d / 2) + 0.5
+        for sz in (-1, 1): box('town', 'town_tile', (x, h + rise / 2 + 0.05, z + sz * d / 4), (w + 0.8, 0.25, L), rot=rotx(sz * ang))
+        for ex in (-1, 1): G('town').add([(x + ex * w / 2, h, z - d / 2), (x + ex * w / 2, h, z + d / 2), (x + ex * w / 2, h + rise, z)], [(0, 1, 2)], m)
+        slab('town', m, x + w * 0.25 - 0.5, x + w * 0.25 + 0.5, h, h + rise + 1.4, z - 0.5, z + 0.5)
+    else:
+        slab('town', 'town_roof', x - w / 2 - 0.3, x + w / 2 + 0.3, h, h + 0.5, z - d / 2 - 0.3, z + d / 2 + 0.3)
+        slab('town', 'town_roof', x - 2, x + 2, h + 0.5, h + 2.6, z - 1.5, z + 1.5)                           # lift motor room on the flat roof
 slab('town', 'asphalt', -640, 640, 0.0, 0.05, 17.0, 23.5)                                                     # road
+slab('town', 'asphalt', BX - 40, BX + 40, 0.0, 0.05, -44.0, -26.5)                                            # station car park
+for i in range(29):
+    for z0, z1 in ((-31.5, -26.9), (-43.6, -39.0)): slab('town', 'white', BX - 39 + i * 2.7 - 0.05, BX - 39 + i * 2.7 + 0.05, 0.05, 0.06, z0, z1)
 
 # --- overhead line: portals every 50 m, a contact wire and a sagging messenger wire over each track
 WIRE_Y = RAIL + 5.3
@@ -187,13 +259,65 @@ for s in (-1, 1):
 # --- platform furniture (vertex-baked): lamps, benches, signs, fences, signals
 def lamp(x, z, s):
     slab('detail', 'steel_dark', x - 0.07, x + 0.07, PLAT_Y, PLAT_Y + 4.6, z - 0.07, z + 0.07)
-    box('detail', 'steel_dark', (x, PLAT_Y + 4.6, z - s * 0.6), (0.08, 0.08, 1.3)); box('detail', 'lamp', (x, PLAT_Y + 4.52, z - s * 1.1), (0.9, 0.1, 0.3))
+    box('detail', 'steel_dark', (x, PLAT_Y + 4.6, z - s * 0.6), (0.08, 0.08, 1.3)); box('detail', 'lamp', (x, PLAT_Y + 4.52, z - s * 1.1), (0.9, 0.1, 0.3)); LAMPS.append((float(x), PLAT_Y + 4.45, z - s * 1.1))
 def bench(x, z, s):
     box('detail', 'wood', (x, PLAT_Y + 0.46, z), (1.9, 0.07, 0.5)); box('detail', 'wood', (x, PLAT_Y + 0.82, z + s * 0.26), (1.9, 0.5, 0.06), rot=rotx(-s * 0.18))
     for dx in (-0.8, 0.8): box('detail', 'steel_dark', (x + dx, PLAT_Y + 0.22, z), (0.06, 0.44, 0.46))
 def name_board(x, z):
     for dx in (-1.3, 1.3): slab('detail', 'steel_dark', x + dx - 0.04, x + dx + 0.04, PLAT_Y, PLAT_Y + 2.5, z - 0.04, z + 0.04)
     slab('detail', 'sign_blue', x - 1.6, x + 1.6, PLAT_Y + 1.8, PLAT_Y + 2.6, z - 0.05, z + 0.05)
+def rot2(x, z, yaw): c, s_ = math.cos(yaw), math.sin(yaw); return x * c + z * s_, -x * s_ + z * c
+def bin_(x, z): cyl('detail', 'steel_dark', (x, PLAT_Y, z), (x, PLAT_Y + 0.85, z), 0.26, seg=12); cyl('detail', 'steel', (x, PLAT_Y + 0.85, z), (x, PLAT_Y + 0.95, z), 0.29, 0.2, seg=12)
+def machine(x, z, s, kind):
+    w, h, d, m = (1.1, 1.95, 0.8, 'vend') if kind == 'vend' else (0.75, 1.7, 0.5, 'sign_blue')
+    box('detail', m, (x, PLAT_Y + h / 2, z), (w, h, d)); box('detail', 'glass_lit', (x, PLAT_Y + h * 0.62, z - s * (d / 2 + 0.01)), (w * 0.8, h * 0.5, 0.02))
+def planter(x, z, y=PLAT_Y):
+    box('detail', 'concrete', (x, y + 0.26, z), (1.9, 0.52, 0.7))
+    for dx in (-0.55, 0.0, 0.55): blob('detail', 'bush', (x + dx, y + 0.74, z + rng.uniform(-0.05, 0.05)), rng.uniform(0.33, 0.42), sy=0.9, seg=8, rings=5)
+    for _ in range(5): blob('detail', 'flower', (x + rng.uniform(-0.8, 0.8), y + rng.uniform(0.62, 0.95), z + rng.uniform(-0.3, 0.3)), 0.1, seg=5, rings=3)
+def poster(x, z, s, k):
+    box('detail', 'steel_dark', (x, PLAT_Y + 1.75, z), (1.5, 2.1, 0.08)); box('detail', ('poster_a', 'poster_b', 'poster_c')[k % 3], (x, PLAT_Y + 1.75, z - s * 0.05), (1.3, 1.9, 0.02))
+def auto(x, z, yaw, m, y=0.05):
+    """A parked car: body, cabin, glass and wheels."""
+    L, W = rng.uniform(4.1, 4.7), rng.uniform(1.7, 1.85); back = rng.choice((-0.15, -0.35))
+    box('detail', m, (x, y + 0.62, z), (L, 0.62, W), yaw=yaw)
+    cx, cz = rot2(back, 0, yaw); box('detail', m, (x + cx, y + 1.2, z + cz), (L * 0.52, 0.56, W * 0.9), yaw=yaw); box('detail', 'car_glass', (x + cx, y + 1.2, z + cz), (L * 0.535, 0.4, W * 0.92), yaw=yaw); box('detail', 'car_glass', (x + cx, y + 1.2, z + cz), (L * 0.46, 0.42, W * 0.93), yaw=yaw)
+    for ax in (-L * 0.31, L * 0.31):
+        for sz in (-1, 1):
+            a = rot2(ax, sz * (W / 2 - 0.1), yaw); b = rot2(ax, sz * (W / 2 + 0.02), yaw); cyl('detail', 'tyre', (x + a[0], y + 0.33, z + a[1]), (x + b[0], y + 0.33, z + b[1]), 0.33, seg=12)
+    for sz in (-0.6, 0.6):
+        a = rot2(L / 2, sz, yaw); box('detail', 'lamp_off', (x + a[0], y + 0.68, z + a[1]), (0.06, 0.14, 0.34), yaw=yaw)
+mat('lamp_off', (0.7, 0.7, 0.65), 0.3)
+CARCOL = list(CAR_COLOURS)
+for i in range(29):                                                                                            # the car park: most bays taken
+    for row, zc, yaw in ((0, -29.3, math.pi / 2), (1, -41.2, -math.pi / 2)):
+        if rng.random() < 0.62: auto(BX - 39 + i * 2.7 + 1.35, zc + rng.uniform(-0.3, 0.3), yaw + rng.uniform(-0.04, 0.04), CARCOL[int(rng.integers(len(CARCOL)))])
+for x in (-170, -96, -20, 64, 150, 210): auto(x + rng.uniform(-6, 6), 18.1, 0, CARCOL[int(rng.integers(len(CARCOL)))])   # parked along the road
+LAMPS = []                                                                                                     # every lit lamp: the viewer adds a soft glow at each
+for x in np.arange(-300, 301, 40.0):                                                                           # street lamps
+    slab('detail', 'steel_dark', x - 0.08, x + 0.08, 0, 7.0, 24.4, 24.56); box('detail', 'steel_dark', (x, 7.0, 23.6), (0.1, 0.1, 1.8)); box('detail', 'lamp', (x, 6.92, 22.9), (0.8, 0.1, 0.35)); LAMPS.append((float(x), 6.85, 22.9))
+for x in np.arange(BX - 36, BX + 37, 18.0):                                                                    # car park lamps
+    slab('detail', 'steel_dark', x - 0.08, x + 0.08, 0, 6.0, -35.3, -35.14); box('detail', 'lamp', (x, 6.0, -35.22), (0.5, 0.12, 1.6)); LAMPS.append((float(x), 5.9, -35.22))
+for e in (-1, 1):                                                                                              # lineside: fences, cable troughs and equipment cabinets beyond the platforms
+    for s in (-1, 1):
+        rail('detail', 'steel', (e * (PL + 13), s * 8.2), (e * 520, s * 8.2), 0, h=1.5, every=3.5, t=0.07)
+        slab('detail', 'concrete', e * (PL + 13), e * XT, 0.25, 0.47, s * 5.45 - 0.2, s * 5.45 + 0.2)
+        for x in (PL + 30, PL + 95, 310, 420): box('detail', 'steel', (e * x, 0.75, s * 6.4), (1.2, 1.5, 0.6))
+for s, (c0, c1) in CANOPY.items():
+    for x in np.arange(c0 + 6, c1 - 5, 12.0):                                                                  # strip lights under the canopy
+        box('detail', 'lamp', (x, ROOF_Y - 0.12, s * 7.4), (1.5, 0.07, 0.2)); box('detail', 'steel_dark', (x, ROOF_Y - 0.06, s * 7.4), (1.6, 0.06, 0.3)); LAMPS.append((float(x), ROOF_Y - 0.17, s * 7.4))
+    for i, x in enumerate(np.arange(c0 + 15, c1 - 6, 24.0)): bin_(x, s * 10.3); planter(x + 6, s * 10.4)
+    for i, x in enumerate(np.arange(-PL + 14, PL - 12, 31.0)):
+        if not (c0 < x < c1) and abs(x - FX) > 18 and not (s < 0 and abs(x - BX) < 36): planter(x, s * 10.4)
+    machine(c0 + 20, s * 10.2, s, 'vend'); machine(c0 + 22.2, s * 10.3, s, 'ticket'); machine(c1 - 14, s * 10.3, s, 'ticket')
+for k, x in enumerate((-70, -40, 30, 55)): poster(x if x > BX + 35 or x < BX - 35 else x, 10.85, 1, k)
+for k, x in enumerate(BAYS):
+    if k % 4 == 3: poster(x - 2.1, BZ + 5.45, -1, k)
+# a glass waiting shelter on the open part of platform 1
+SX0, SX1 = 72.0, 79.0
+for x in (SX0, SX1): slab('detail', 'bridge_panel', x - 0.05, x + 0.05, PLAT_Y, PLAT_Y + 2.5, 9.2, 10.7)
+slab('detail', 'glass_dark', SX0, SX1, PLAT_Y + 0.3, PLAT_Y + 2.3, 10.66, 10.7); slab('detail', 'canopy_roof', SX0 - 0.3, SX1 + 0.3, PLAT_Y + 2.5, PLAT_Y + 2.6, 8.7, 10.9)
+box('detail', 'wood', ((SX0 + SX1) / 2, PLAT_Y + 0.46, 10.3), (SX1 - SX0 - 1, 0.07, 0.45)); box('detail', 'lamp', ((SX0 + SX1) / 2, PLAT_Y + 2.46, 9.9), (2.0, 0.05, 0.2)); LAMPS.append(((SX0 + SX1) / 2, PLAT_Y + 2.4, 9.9))
 for s, (c0, c1) in CANOPY.items():
     for x in np.arange(-PL + 9, PL - 8, 18.0):
         if not (c0 - 4 < x < c1 + 4) and abs(x - FX) > 16: lamp(x, s * 9.6, s)
@@ -202,6 +326,8 @@ for s, (c0, c1) in CANOPY.items():
     for a, b in ((-PL, BX - 34.5), (BX + 34.5, PL)) if s < 0 else ((-PL, PL),): rail('detail', 'steel_dark', (a, s * (PB - 0.1)), (b, s * (PB - 0.1)), PLAT_Y, every=2.5)
 slab('detail', 'steel_dark', -1.5, 1.5, ROOF_Y - 1.25, ROOF_Y - 0.25, -6.75, -6.5)                             # departure board under the far canopy
 for dx in (-1.2, 1.2): slab('detail', 'steel_dark', dx - 0.03, dx + 0.03, ROOF_Y - 0.25, ROOF_Y + 0.1, -6.65, -6.59)
+slab('detail', 'steel_dark', -61.5, -58.5, ROOF_Y - 1.25, ROOF_Y - 0.25, 6.5, 6.75)                           # and one under the near canopy
+for dx in (-1.2, 1.2): slab('detail', 'steel_dark', -60 + dx - 0.03, -60 + dx + 0.03, ROOF_Y - 0.25, ROOF_Y + 0.1, 6.59, 6.65)
 for e in (-1, 1):                                                                                              # a signal at each end, beside each track
     for s in (-1, 1):
         x, z = e * (PL + 22), s * 4.75
@@ -216,9 +342,20 @@ for _ in range(400):
     if len(TREES) >= 90: break
     x = rng.uniform(-520, 520); z = rng.choice([rng.uniform(27, 110), rng.uniform(-135, -14)])
     if -PB - 12 < z < 26: continue
-    if z < 0 and (abs(x) < PL + 6 and z > -30 or any(abs(x - a) < c / 2 + 4 and abs(z - b) < e / 2 + 4 for a, b, c, e in TOWN)): continue
+    if z < 0 and (abs(x) < PL + 6 and z > -30 or (abs(x - BX) < 46 and z > -48) or any(abs(x - a) < c / 2 + 4 and abs(z - b) < e / 2 + 4 for a, b, c, e in TOWN)): continue
     if any(math.hypot(x - a, z - b) < 7 for a, b in TREES): continue
     TREES.append((x, z)); tree(x, z, rng.uniform(7, 13))
+
+for e in (-1, 1):
+    for s in (-1, 1):
+        x = PL + 16.0
+        while x < 500:
+            L = rng.uniform(2.5, 9)
+            if rng.random() < 0.7:
+                for q in np.arange(x, x + L, 1.1): blob('trees', 'bush', (e * q, rng.uniform(0.6, 0.95), s * (9.3 + rng.uniform(-0.3, 0.3))), rng.uniform(0.8, 1.25), sy=0.85, seg=7, rings=4)
+            x += L + rng.uniform(0, 14)
+for x in np.arange(BX - 39, BX + 40, 1.3):                                                                    # a clipped hedge round the car park
+    for zc in (-45.0,): blob('trees', 'bush', (x, 0.7, zc + rng.uniform(-0.1, 0.1)), 0.95, sy=0.8, seg=7, rings=4)
 
 # ----------------------------------------------------------------------------- trains: bodies are lofted from cross-sections; y is measured from the rail top
 ROWS = ['skirt', 'lower', 'stripe', 'window', 'upper', 'shoulder', 'crown']                       # bands of the body side, bottom to top
@@ -266,6 +403,7 @@ def tube(g, m, c, z0, z1, r_in, r_out, seg=32):
     G(g).add(vs, q(0, 2 * seg) + q(3 * seg, seg), m, True); G(g).add(vs, q(seg, 0) + q(2 * seg, 3 * seg), m)
 
 # --- wheelsets are separate models, so the viewer can turn them. One per kind and radius, shared by every train.
+NOSES = {}
 AXLES = {}                                                                                         # car group -> [(x, radius, wheelset name)]
 def wheelset(kind, r):
     name = f'wheel_{kind}_{int(round(r * 100))}'
@@ -315,6 +453,8 @@ def roofkit(g, kit, lo, hi, top):
     if kit == 'coach':
         for cx in (lo + (hi - lo) * 0.24, lo + (hi - lo) * 0.76):
             box(g, 'tr_roof', (cx, top + 0.05, 0), (3.4, 0.2, 1.5)); box(g, 'tr_grille', (cx, top + 0.16, 0), (2.6, 0.03, 1.1))      # air-conditioning unit and its intake
+    elif kit == 'vents':                                                                           # old coaches: a row of small roof ventilators
+        for cx in np.arange(lo + 1.6, hi - 1.0, 1.85): cyl(g, 'tr_roof', (cx - 0.2, top + 0.06, 0), (cx + 0.2, top + 0.06, 0), 0.11, seg=8)
     elif kit == 'diesel':
         for cx in np.linspace(lo + (hi - lo) * 0.18, lo + (hi - lo) * 0.52, 3): cyl(g, 'tr_grille', (cx, top - 0.02, 0), (cx, top + 0.06, 0), 0.72, seg=20)   # radiator fans
         box(g, 'tr_dark', (lo + (hi - lo) * 0.66, top + 0.08, 0), (0.9, 0.22, 0.6))                # exhaust
@@ -330,6 +470,7 @@ def pantograph(g, x):
 def car(name, length, section=SEC_HS, nose=0.0, both=False, tip=1.5, power=1.6, cab=(0.30, 0.58), cab_rows=('upper', 'shoulder', 'crown', 'roof'), paint=None, doors=(), windows=None, panto=None, under=True, axles=2, wheels=None, extra=None, kit=None, door='slide', grilles=()):
     """One car, centred on x = 0, front toward +x. nose: length of the tapered front (both: also at the back); tip: height of its point;
     cab: where along the nose the windscreen sits; windows: (pitch, glass width) for separate windows instead of one dark band."""
+    NOSES[name] = nose
     g = 'car_' + name; half = length / 2; section = refine(section); x_nose = half - nose; x_tail = -half + nose if both else -half
     body0 = -half if both else -half + 0.25
     def s_of(x):
@@ -575,7 +716,7 @@ def teak(row, x, s):
     return 'tr_teak'
 train('mallard', dict(loco=(car('a4_loco', 14.6, section=SEC_A4, nose=5.2, tip=1.3, power=1.15, cab=(2, 3), paint=a4, wheels=[(-5.6, 0.56), (-3.1, 1.02), (-0.9, 1.02), (1.3, 1.02), (3.9, 0.48), (5.3, 0.48)], extra=a4_extra), 14.6),
                       tender=(car('a4_tender', 7.6, section=[(y, h * 0.97) for y, h in SEC_A4[:5]] + [(3.0, 1.30), (3.15, 1.0), (3.2, 0.5)], paint=tender, wheels=[(-2.7, 0.6), (-0.9, 0.6), (0.9, 0.6), (2.7, 0.6)], extra=tender_extra), 7.6),
-                      coach=(car('a4_coach', 18.8, section=SEC_FLAT, paint=teak, windows=(1.85, 1.3), doors=((-9.0, -8.2), (8.2, 9.0)), door='slam'), 18.8)), ['loco', 'tender'] + ['coach'] * 7, gap=0.3)
+                      coach=(car('a4_coach', 18.8, section=SEC_FLAT, paint=teak, windows=(1.85, 1.3), doors=((-9.0, -8.2), (8.2, 9.0)), door='slam', kit='vents'), 18.8)), ['loco', 'tender'] + ['coach'] * 7, gap=0.3)
 CAR_GROUPS = [g for t in TRAINS.values() for g in t['cars'].values()]
 WHEEL_GROUPS = [g for g in GROUPS if g.startswith('wheel_')]
 
@@ -586,7 +727,10 @@ bmats = {}
 for name, (idx, rgb, rough, metal) in MATS.items():
     m = bpy.data.materials.new(name); m.use_nodes = True
     b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*rgb, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
+    if name in EMIT: b.inputs['Emission Color'].default_value = (*EMIT[name][0], 1); b.inputs['Emission Strength'].default_value = EMIT[name][1]
     bmats[name] = m
+def lamps_on(on):
+    for n, (c, e) in EMIT.items(): bmats[n].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = e if on else 0.0
 OBJ = {}
 for g in GROUPS.values():
     me = bpy.data.meshes.new(g.name)
@@ -711,9 +855,9 @@ LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
 def bake_group(name):
     ob = OBJ[name]; res = RES[name]; img = bpy.data.images.new('lm_' + name, res, res, float_buffer=True, alpha=True); t = time.time()
     full = bake_image(ob, img, {'DIRECT', 'INDIRECT'}, SPP)
-    bg.inputs[1].default_value = 0.0                                                             # sun alone: crisp shadows, almost no noise
+    bg.inputs[1].default_value = 0.0; lamps_on(False)                                            # sun alone: crisp shadows, almost no noise
     direct = bake_image(ob, img, {'DIRECT'}, SPP_SUN)
-    bg.inputs[1].default_value = EXPO
+    bg.inputs[1].default_value = EXPO; lamps_on(True)
     soft = np.maximum(full - direct, 0)                                                          # sky light and bounce light: smooth, so filter the noise out of it
     out = direct + blur(soft, 2.2 if FINAL else 1.6)
     Image.fromarray((srgb(out) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'lm_{name}.jpg'), quality=92, subsampling=0)
@@ -762,6 +906,9 @@ sky_info = json.load(open(os.path.join(OUT, 'sky.json')))
 meta = {'style': STYLE, 'quality': 'final' if FINAL else 'draft', 'sunDirection': [float(x) for x in sun_dir], 'sunColor': [float(c) for c in (sun_rgb * EXPO)], 'skyScale': sky_info['skyScale'],
         'groundExtent': [EXT_X, EXT_Z], 'lightmaps': list(RES), 'sunMaps': list(SUNMAP), 'rail': RAIL, 'trackZ': TZ, 'platformY': PLAT_Y, 'platformHalf': PL,
         'probes': {'x0': float(PX[0]), 'x1': float(PX[-1]), 'count': len(PX)},
-        'trains': {k: {'cars': {c: g for c, g in t['cars'].items()}, 'lengths': t['lengths'], 'gap': t['gap'], 'consist': t['consist'], 'axles': {c: [[round(x, 3), r, w] for x, r, w in AXLES.get(g, [])] for c, g in t['cars'].items()}, **({'rods': RODS[k]} if k in RODS else {})} for k, t in TRAINS.items()}}
+        'lamps': [[round(float(v), 2) for v in p] for p in LAMPS], 'clock': {'centre': [BX, PLAT_Y + 13.6, BZ], 'out': 3.34, 'r': 1.75},
+        'signals': [{'x': e * (PL + 22), 'z': s * 4.75, 'y': 4.85, 'track': 1 if s > 0 else 0} for e in (-1, 1) for s in (-1, 1)],
+        'nameBoards': [[x, PLAT_Y + 2.2, s * 10.6] for s in (-1, 1) for x in (-110, -45, 75, 112)], 'boards': [[0, ROOF_Y - 0.75, -6.62], [-60, ROOF_Y - 0.75, 6.62]], 'roofY': ROOF_Y,
+        'trains': {k: {'cars': {c: g for c, g in t['cars'].items()}, 'lengths': t['lengths'], 'gap': t['gap'], 'consist': t['consist'], 'axles': {c: [[round(x, 3), r, w] for x, r, w in AXLES.get(g, [])] for c, g in t['cars'].items()}, 'noses': {c: NOSES.get(g[4:], 0) for c, g in t['cars'].items()}, **({'rods': RODS[k]} if k in RODS else {})} for k, t in TRAINS.items()}}
 json.dump(meta, open(os.path.join(OUT, 'meta.json'), 'w'), indent=1)
 log('done')

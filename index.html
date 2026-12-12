@@ -98,11 +98,11 @@ const TRAINS = {
     facts: [['Operator', 'Amtrak'], ['Top speed', '160 mph (257 km/h)'], ['Power', 'Electric, overhead line'], ['Route', 'Northeast Corridor']] },
   regional: { name: 'Amtrak Northeast Regional', country: 'United States', cruise: 36, engine: 'electric', horn: 'amtrak', note: 'The everyday train of the Northeast Corridor: a Siemens ACS-64 electric locomotive pulling stainless-steel Amfleet coaches from the 1970s.',
     facts: [['Operator', 'Amtrak'], ['Top speed', '125 mph (201 km/h)'], ['Power', 'Electric locomotive'], ['Route', 'Boston to Virginia']] },
-  indianpacific: { name: 'Indian Pacific', country: 'Australia', cruise: 26, engine: 'diesel', horn: 'aussie', note: 'A sleeper train across the whole continent, from the Pacific Ocean to the Indian Ocean. It crosses the Nullarbor Plain on the longest dead-straight track in the world, 478 km.',
+  indianpacific: { name: 'Indian Pacific', country: 'Australia', cruise: 26, smoke: [[0, 2.6, 4.4], [1, 2.6, 4.4]], engine: 'diesel', horn: 'aussie', note: 'A sleeper train across the whole continent, from the Pacific Ocean to the Indian Ocean. It crosses the Nullarbor Plain on the longest dead-straight track in the world, 478 km.',
     facts: [['Operator', 'Journey Beyond'], ['Top speed', '115 km/h'], ['Power', 'Diesel locomotives'], ['Route', 'Sydney to Perth, 4,352 km']] },
-  ausfreight: { name: 'Australian container freight', country: 'Australia', cruise: 24, passOnly: true, engine: 'diesel', horn: 'aussie', heavy: true, note: 'Two NR class diesels with a container train, the kind that links Australia\u2019s east and west coasts. Real ones can be 1.8 km long; this one is shortened. It does not stop here.',
+  ausfreight: { name: 'Australian container freight', country: 'Australia', cruise: 24, passOnly: true, smoke: [[0, 2.6, 4.4], [1, 2.6, 4.4]], engine: 'diesel', horn: 'aussie', heavy: true, note: 'Two NR class diesels with a container train, the kind that links Australia\u2019s east and west coasts. Real ones can be 1.8 km long; this one is shortened. It does not stop here.',
     facts: [['Operator', 'Pacific National'], ['Top speed', '115 km/h'], ['Power', 'Diesel locomotives'], ['Load', 'Shipping containers']] },
-  longdistance: { name: 'Amtrak long-distance', country: 'United States', cruise: 30, engine: 'diesel', horn: 'amtrak', note: 'The trains that cross America in two or three days: Siemens Charger diesels pulling double-deck Superliner sleeping cars, coaches and a glass-roofed lounge.',
+  longdistance: { name: 'Amtrak long-distance', country: 'United States', cruise: 30, smoke: [[0, 1.9, 4.4], [1, 1.9, 4.4]], engine: 'diesel', horn: 'amtrak', note: 'The trains that cross America in two or three days: Siemens Charger diesels pulling double-deck Superliner sleeping cars, coaches and a glass-roofed lounge.',
     facts: [['Operator', 'Amtrak'], ['Top speed', '79 mph (127 km/h) on most routes'], ['Power', 'Diesel locomotives'], ['Routes', 'Chicago to the West Coast']] },
   e5: { name: 'Shinkansen E5 Hayabusa', country: 'Japan', cruise: 50, engine: 'electric', horn: 'shinkansen', note: 'Japan\u2019s fastest bullet train. The 15 m nose is that long to stop a pressure boom when it enters tunnels at speed.',
     facts: [['Operator', 'JR East'], ['Top speed', '320 km/h'], ['Power', 'Electric, overhead line'], ['Route', 'Tokyo to Hokkaido']] },
@@ -110,13 +110,13 @@ const TRAINS = {
     facts: [['Operator', 'SNCF'], ['Top speed', '320 km/h'], ['Power', 'Electric, overhead line'], ['Seats', 'About 510 on two decks']] },
   ice3: { name: 'ICE 3', country: 'Germany', cruise: 48, engine: 'electric', horn: 'euro', note: 'Germany\u2019s high-speed train has no locomotive: the motors are spread under the cars along its length, so passengers can sit right behind the driver and look ahead.',
     facts: [['Operator', 'Deutsche Bahn'], ['Top speed', '300 km/h in service'], ['Power', 'Electric, overhead line'], ['Route', 'Cologne to Frankfurt and beyond']] },
-  ic125: { name: 'InterCity 125', country: 'United Kingdom', cruise: 40, engine: 'diesel', horn: 'british', note: 'The 1976 High Speed Train, in its original British Rail blue and yellow. It is still the fastest diesel train in the world, at 148 mph on test.',
+  ic125: { name: 'InterCity 125', country: 'United Kingdom', cruise: 40, smoke: [[0, 0, 4.3], [-1, 0, 4.3]], engine: 'diesel', horn: 'british', note: 'The 1976 High Speed Train, in its original British Rail blue and yellow. It is still the fastest diesel train in the world, at 148 mph on test.',
     facts: [['Operator', 'British Rail'], ['Top speed', '125 mph (201 km/h)'], ['Power', 'Diesel, a power car at each end'], ['In service', '1976 to the 2020s']] },
   fuxing: { name: 'CR400 Fuxing', country: 'China', cruise: 52, engine: 'electric', horn: 'china', note: 'The fastest scheduled trains in the world run on the Beijing to Shanghai line: 1,318 km in about four and a half hours.',
     facts: [['Operator', 'China Railway'], ['Top speed', '350 km/h'], ['Power', 'Electric, overhead line'], ['Route', 'Beijing to Shanghai']] },
   tangara: { name: 'Sydney Tangara', country: 'Australia', cruise: 26, engine: 'electric', horn: 'suburban', note: 'A double-deck suburban train from Sydney, in service since 1988. \u201cTangara\u201d is an Aboriginal word meaning \u201cto go\u201d. Two four-car sets run coupled together.',
     facts: [['Operator', 'Sydney Trains'], ['Top speed', '115 km/h'], ['Power', 'Electric, overhead line'], ['Built', '1987 to 1995, Newcastle NSW']] },
-  mallard: { name: 'LNER A4 Mallard', country: 'United Kingdom', cruise: 34, engine: 'steam', horn: 'whistle', note: 'On 3 July 1938 this streamlined locomotive reached 126 mph, a record for steam that has never been beaten. Here it pulls varnished teak coaches.',
+  mallard: { name: 'LNER A4 Mallard', country: 'United Kingdom', cruise: 34, smoke: [[0, 4.2, 4.05]], engine: 'steam', horn: 'whistle', note: 'On 3 July 1938 this streamlined locomotive reached 126 mph, a record for steam that has never been beaten. Here it pulls varnished teak coaches.',
     facts: [['Operator', 'London and North Eastern Railway'], ['Top speed', '126 mph (203 km/h), 1938'], ['Power', 'Steam, coal fired'], ['Built', 'Doncaster, 1938']] },
 };
 
@@ -212,8 +212,7 @@ const ALBEDO = {
   brick: () => {
     const row = P.y.div(0.075).floor(), bx = fract(P.x.add(P.z).div(0.22).add(row.mul(0.5))), mortar = step(0.06, bx).mul(step(0.12, fract(P.y.div(0.075))));
     const c = mix(color('#8a4a36'), color('#6d3526'), nz(6, 4)).mul(nz(0.4, 9).mul(0.2).add(0.86));
-    const glassy = windows(3.4, 3.6, 0.42, 0.5).mul(step(1.9, P.y)).mul(step(P.y, 8.2));
-    return mix(mix(c, mix(color('#b3a798'), c, mortar), close), color('#11161b'), glassy);
+    return mix(c, mix(color('#b3a798'), c, mortar), float(1).sub(smoothstep(6, 20, length(P.sub(cameraPosition)))));
   },
   stone: () => color('#b5aa94').mul(nz(0.6, 3).mul(0.18).add(0.86)),
   slate: () => color('#3a3d44').mul(sin(P.x.mul(Math.PI / 0.3)).mul(0.06).add(0.94)).mul(nz(1.5).mul(0.15).add(0.9)),
@@ -225,8 +224,13 @@ const ALBEDO = {
   wood: () => color('#7a4d2a').mul(nz(vec3(0.5, 8, 8)).mul(0.25).add(0.85)),
   sign_blue: () => color('#123a7c'), white: () => color('#ecebe6'), lamp: () => color('#e6e4da'),
   leaf: () => mix(color('#3c5a23'), color('#5d7030'), nz(0.5, 3)).mul(nz(3).mul(0.3).add(0.82)), trunk: () => color('#4a3a2c'),
-  glass_dark: () => color('#0c1116'), bridge_panel: () => color('#4f7078').mul(nz(2).mul(0.1).add(0.94)),
+  glass_dark: () => color('#0c1116'), door_green: () => color('#1f4a3a'), pot: () => color('#a3583a'), town_tile: () => color('#8a4630').mul(sin(P.y.mul(Math.PI / 0.3)).mul(0.08).add(0.92)).mul(nz(0.3).mul(0.2).add(0.88)),
+  flower: () => mix(color('#d8486a'), color('#e8c23a'), step(0.5, nz(1.7, 4))), bush: () => mix(color('#2f4f1f'), color('#4f6a2c'), nz(1.2, 3)).mul(nz(5).mul(0.3).add(0.82)),
+  vend: () => color('#b02222'), tyre: () => color('#141414'), car_glass: () => color('#0b1015'), lamp_off: () => color('#d8d6cc'),
+  poster_a: () => mix(color('#e0a23a'), color('#2a3a55'), step(0.5, nz(0.9, 1))), poster_b: () => mix(color('#2f8a9a'), color('#f0ead8'), step(0.55, nz(0.8, 6))), poster_c: () => mix(color('#a8324a'), color('#f0d9a0'), step(0.5, nz(1.1, 9))),
+  car_red: () => color('#9c1818'), car_blue: () => color('#1c3a7a'), car_white: () => color('#dcdcd8'), car_silver: () => color('#9a9da1'), car_black: () => color('#17181a'), car_green: () => color('#1f5a3c'), bridge_panel: () => color('#4f7078').mul(nz(2).mul(0.1).add(0.94)),
 };
+const GLOW = { lamp: ['#ffe2b0', 2.6], glass_lit: ['#ffb866', 0.85] };
 const materials = new Map();
 function stationMaterial(name, group) {
   const key = name + '|' + group;
@@ -237,6 +241,7 @@ function stationMaterial(name, group) {
     m.colorNode = name === 'wire' ? color('#2a2522') : mix(color('#6b5a4c'), color('#c9c6c2'), smoothstep(0.5, 0.9, normalWorld.y));   // polished running surface, rusty sides
   } else {
     m = new THREE.MeshBasicNodeMaterial();
+    if (GLOW[name]) { m.colorNode = color(GLOW[name][0]).mul(GLOW[name][1]); materials.set(key, m); return m; }   // lamps and lit windows shine by themselves
     const albedo = (ALBEDO[name] || (() => color('#888888')))();
     let light = lightmap[group] ? texture(lightmap[group], uv()).rgb : vertexColor().rgb;
     if (lightmap[group + '_sun']) light = light.mul(float(1).sub(texture(lightmap[group + '_sun'], uv()).r.mul(float(1).sub(shade))));
@@ -251,6 +256,151 @@ stationGltf.scene.traverse((o) => {
   o.material = stationMaterial(o.material.name, group);
 });
 scene.add(stationGltf.scene);
+
+/* ---------------------------------------------------------------- things the viewer adds to the baked station: lettering, the clock, signals, lamp glow, far hills */
+const STATION_NAME = 'Meridian Junction';
+function lettering(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { tex: t, redraw: () => { draw(g, w, h); t.needsUpdate = true; } };
+}
+function panel(tex, w, h, x, y, z, ry, dim = 0.8) {
+  const m = new THREE.MeshBasicNodeMaterial(); m.colorNode = texture(tex, uv()).rgb.mul(dim);
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(x, y, z); p.rotation.y = ry; scene.add(p); return p;
+}
+{
+  const name = lettering(1024, 256, (g, w, h) => {
+    g.fillStyle = '#123a7c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f2f0e8'; g.lineWidth = 10; g.strokeRect(14, 14, w - 28, h - 28);
+    g.fillStyle = '#f2f0e8'; g.font = '600 118px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(STATION_NAME, w / 2, h / 2 + 6, w - 90);
+  });
+  for (const [x, y, z] of meta.nameBoards || []) { panel(name.tex, 3.2, 0.8, x, y, z + 0.056, 0); panel(name.tex, 3.2, 0.8, x, y, z - 0.056, Math.PI); }
+}
+let boardRows = [['', ''], ['', '']];
+const board = lettering(1024, 340, (g, w, h) => {              // the departure board: amber letters, redrawn when something changes
+  g.fillStyle = '#0a0a0b'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffb23a'; g.textBaseline = 'middle'; g.font = '600 50px "DejaVu Sans Mono", Menlo, Consolas, monospace';
+  const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  g.textAlign = 'left'; g.fillText('Departures', 34, 52); g.textAlign = 'right'; g.fillText(hm, w - 34, 52);
+  g.fillRect(30, 92, w - 60, 4);
+  boardRows.forEach((r, i) => {
+    const y = 150 + i * 96; g.font = '600 46px "DejaVu Sans Mono", Menlo, Consolas, monospace';
+    g.textAlign = 'left'; g.fillText(String(i + 1), 34, y); g.fillText(r[0] || '', 110, y, 520); g.textAlign = 'right'; g.fillText(r[1] || '', w - 34, y, 330);
+  });
+});
+for (const [x, y, z] of meta.boards || []) { panel(board.tex, 2.9, 0.96, x, y, z + 0.135, 0, 1.25); panel(board.tex, 2.9, 0.96, x, y, z - 0.135, Math.PI, 1.25); }
+let boardKey = '';
+function updateBoard() {
+  const now = new Date(), rows = [1, 0].map((i) => {            // row 1 is platform 1, the near track
+    const r = runs[i]; if (!r || !r.w) return ['', ''];
+    const p = r.w.phase; return [TRAINS[r.key].name, !r.stops ? 'Not stopping' : p === 'dwell' ? 'Boarding' : p === 'depart' ? 'Departed' : 'Arriving'];
+  });
+  const key = now.getMinutes() + JSON.stringify(rows);
+  if (key !== boardKey) { boardKey = key; boardRows = rows; board.redraw(); }
+}
+const clockHands = [];
+if (meta.clock) {                                             // the tower clock keeps your local time
+  const C = meta.clock, dark = new THREE.MeshBasicNodeMaterial({ color: 0x141414 });
+  for (let a = 0; a < 4; a++) {
+    const d = new V3(Math.sin(a * Math.PI / 2), 0, Math.cos(a * Math.PI / 2)), face = new THREE.Group();
+    face.position.set(C.centre[0], C.centre[1], C.centre[2]).addScaledVector(d, C.out); face.rotation.y = a * Math.PI / 2; scene.add(face);
+    const hand = (len, wide) => { const g = new THREE.BoxGeometry(wide, len, 0.04); g.translate(0, len * 0.42, 0); const m = new THREE.Mesh(g, dark); face.add(m); return m; };
+    for (let k = 0; k < 12; k++) { const tick = new THREE.Mesh(new THREE.BoxGeometry(k % 3 ? 0.06 : 0.11, 0.26, 0.02), dark); tick.position.set(Math.sin(k * Math.PI / 6) * C.r * 0.84, Math.cos(k * Math.PI / 6) * C.r * 0.84, 0); tick.rotation.z = -k * Math.PI / 6; face.add(tick); }
+    clockHands.push({ hour: hand(C.r * 0.5, 0.14), minute: hand(C.r * 0.78, 0.09) });
+  }
+}
+function updateClock() {
+  const now = new Date(), m = now.getMinutes() + now.getSeconds() / 60, h = (now.getHours() % 12) + m / 60;
+  for (const c of clockHands) { c.hour.rotation.z = -h * Math.PI / 6; c.minute.rotation.z = -m * Math.PI / 30; }
+}
+const signals = (meta.signals || []).map((sg) => {            // colour-light signals: red, or green when the train may pass
+  const dir = sg.track === 1 ? 1 : -1, mk = (y, hex) => { const m = new THREE.MeshBasicNodeMaterial(); const u = uniform(0.06); m.colorNode = color(hex).mul(u); const s = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), m); s.position.set(sg.x - dir * 0.16, y, sg.z); scene.add(s); return u; };
+  return { ...sg, dir, green: mk(sg.y - 0.3, '#30ff70'), red: mk(sg.y + 0.3, '#ff2a14') };
+});
+function updateSignals() {
+  for (const sg of signals) {
+    const r = runs[sg.track]; let go = false;
+    if (r && r.w) {
+      const head = r.x + r.dir * r.group.userData.length / 2, before = (sg.x - head) * r.dir > 0, exit = sg.x * r.dir > 0;
+      go = before && (!exit || !r.stops || r.w.phase === 'depart');
+    }
+    sg.green.value = go ? 3.2 : 0.06; sg.red.value = go ? 0.06 : 3.2;
+  }
+}
+const glowTex = (() => {                                      // a soft round glow for lamps and headlights
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+const glowMats = {};
+function glow(hex, size, strength = 1) {
+  const k = hex + strength, m = glowMats[k] || (glowMats[k] = new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(hex).multiplyScalar(strength), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  const s = new THREE.Sprite(m); s.scale.setScalar(size); return s;
+}
+for (const [x, y, z] of meta.lamps || []) { const s = glow('#ffd9a0', 1.7, 0.55); s.position.set(x, y, z); scene.add(s); }
+{ // far hills: only a silhouette in the haze, so the land does not end in a flat line
+  const N = 180, pos = [], col = [], idx = [], haze = new THREE.Color(0xb9ad9a), land = new THREE.Color(0x4f5a66);
+  for (let i = 0; i <= N; i++) {
+    const a = i / N * Math.PI * 2, h = 60 + 70 * Math.sin(a * 3 + 1) * Math.sin(a * 7 + 2) + 55 * Math.sin(a * 13 + 0.5) + 30 * Math.sin(a * 29), top = Math.max(18, h + 60);
+    for (const [r, y, t] of [[3400, -30, 0], [4000, top, 1]]) { pos.push(Math.cos(a) * r, y, Math.sin(a) * r); const c = haze.clone().lerp(land, 0.25 + t * 0.45); col.push(c.r, c.g, c.b); }
+    if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }); m.colorNode = vertexColor().rgb;
+  if (STYLE === 'realistic') scene.add(new THREE.Mesh(g, m));
+}
+
+/* ---------------------------------------------------------------- steam and exhaust
+   One mesh of camera-facing squares, rewritten every frame. Smoke leaves the chimney moving with the train, then the still air
+   slows it while it rises, spreads and fades. */
+const SMOKE_N = 420, smoke = { p: [], next: 0 };
+const smokeGeo = new THREE.BufferGeometry();
+{
+  const uvs = new Float32Array(SMOKE_N * 8), idx = [];
+  for (let i = 0; i < SMOKE_N; i++) { uvs.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8); idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); smoke.p.push({ life: 0 }); }
+  smokeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SMOKE_N * 12), 3)); smokeGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  smokeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(SMOKE_N * 16), 4)); smokeGeo.setIndex(idx);
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const c = vertexColor(), d = length(uv().sub(0.5)).mul(2);
+  m.colorNode = c.rgb; m.opacityNode = c.a.mul(float(1).sub(smoothstep(0.25, 1.0, d)));
+  const mesh = new THREE.Mesh(smokeGeo, m); mesh.frustumCulled = false; mesh.renderOrder = 5; scene.add(mesh);
+}
+function puff(x, y, z, vx, vy, vz, size, grow, life, shade, alpha) {
+  const p = smoke.p[smoke.next]; smoke.next = (smoke.next + 1) % SMOKE_N;
+  Object.assign(p, { x, y, z, vx, vy, vz, size, grow, life, age: 0, shade, alpha });
+}
+const emitAt = new V3(), camUp = new V3();
+function updateSmoke(dt) {
+  runs.forEach((r) => {
+    if (!r || !r.w) return;
+    const T = TRAINS[r.key]; if (!T.smoke) return;
+    const sp = r.w.v, steam = T.engine === 'steam', ph = r.w.phase, load = ph === 'depart' ? 1 : ph === 'run' ? 0.6 : 0.25;
+    r.smokeAcc = (r.smokeAcc || 0) + dt * (steam ? 14 + sp * 1.3 : 7 + 22 * load);
+    while (r.smokeAcc > 1) {
+      r.smokeAcc -= 1;
+      for (const [ci, lx, ly] of T.smoke) {
+        const cars = r.group.children, car = cars[ci < 0 ? cars.length + ci : ci]; car.localToWorld(emitAt.set(lx, ly, 0));
+        const j = () => Math.random() - 0.5, beat = steam && sp > 0.3 ? 0.55 + 0.45 * Math.pow(Math.abs(Math.sin(r.w.x / 1.6 * Math.PI)), 3) : 1;      // steam leaves in beats, four to each turn of the wheels
+        if (steam) puff(emitAt.x + j() * 0.3, emitAt.y, emitAt.z + j() * 0.3, r.dir * sp * 0.82 + j(), (5.5 + 3 * load) * beat + j(), j() * 0.8, 0.8, 2.6 + load * 1.4, 4.2 + Math.random() * 2, 0.80 + 0.14 * Math.random(), (ph === 'dwell' ? 0.2 : 0.42) * beat);
+        else puff(emitAt.x + j() * 0.3, emitAt.y, emitAt.z + j() * 0.2, r.dir * sp * 0.9 + j() * 0.5, 3.5 + 3 * load + j(), j() * 0.5, 0.55, 1.5 + load, 1.6 + Math.random() * 1.4, 0.12 + 0.08 * Math.random(), 0.10 + 0.22 * load * load);
+      }
+    }
+  });
+  const pos = smokeGeo.attributes.position.array, col = smokeGeo.attributes.color.array;
+  camRight.setFromMatrixColumn(camera.matrixWorld, 0); camUp.setFromMatrixColumn(camera.matrixWorld, 1);
+  for (let i = 0; i < SMOKE_N; i++) {
+    const p = smoke.p[i]; let a = 0, s = 0;
+    if (p.life > 0 && p.age < p.life) {
+      p.age += dt; const drag = Math.exp(-1.5 * dt);
+      p.vx = (p.vx - 1.2) * drag + 1.2; p.vz *= drag; p.vy = p.vy * Math.exp(-0.9 * dt) + 0.5 * dt;          // a light breeze along the line
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; s = (p.size + p.grow * p.age) * 0.5;
+      const u = p.age / p.life; a = p.alpha * Math.min(1, p.age * 6) * (1 - u) * (1 - u);
+    }
+    for (let k = 0; k < 4; k++) {
+      const sx = k === 0 || k === 3 ? -s : s, sy = k < 2 ? -s : s, o = i * 12 + k * 3, c = i * 16 + k * 4, lit = p.shade * (0.82 + 0.18 * (sy > 0 ? 1 : 0.55));
+      pos[o] = p.x + camRight.x * sx + camUp.x * sy || 0; pos[o + 1] = p.y + camRight.y * sx + camUp.y * sy || 0; pos[o + 2] = p.z + camRight.z * sx + camUp.z * sy || 0;
+      col[c] = lit * 1.0 || 0; col[c + 1] = lit * 0.93 || 0; col[c + 2] = lit * 0.84 || 0; col[c + 3] = a;
+    }
+  }
+  smokeGeo.attributes.position.needsUpdate = true; smokeGeo.attributes.color.needsUpdate = true;
+}
 
 /* ---------------------------------------------------------------- light on the trains
    Blender measured the light every 2 m along each track, for surfaces facing up, toward the viewer and away. A train looks that up
@@ -326,6 +476,10 @@ function buildTrain(key) {
     car.position.set(x, RAIL, 0); if (c === 'tail') car.rotation.y = Math.PI;
     if (i === spec.consist.length - 1 && part !== 'head' && !/^[a-d]$/.test(part)) {   // a coach at the back carries two red tail lamps
       for (const z of [-0.95, 0.95]) { const lamp = new THREE.Mesh(rodGeo, trainMaterial('tr_tail')); lamp.scale.set(0.06, 0.16, 0.16); lamp.position.set(-lens[i] / 2 - 0.02, 1.25, z); car.add(lamp); }
+    }
+    if ((i === 0 || i === spec.consist.length - 1) && (part === 'head' || part === 'loco')) {
+      const nose = spec.noses?.[part] ?? 2, hx = lens[i] / 2 - nose * 0.16 + 0.3;
+      for (const z of [-0.62, 0.62]) { const s = i === 0 ? glow('#fff0c8', 2.4, 0.9) : glow('#ff2010', 1.3, 0.7); s.position.set(hx, 1.22, z); car.add(s); }
     }
     if (i === spec.consist.length - 1) swapMaterial(car, 'tr_light', 'tr_tail'); else if (i > 0) swapMaterial(car, 'tr_light', 'tr_lightoff');   // white at the front, red at the back
     for (const [ax, r, name] of spec.axles[part] || []) {   // wheelsets are separate so they can turn
@@ -620,8 +774,8 @@ function resize() {
 window.addEventListener('resize', resize); resize();
 
 function tick(dt) {
-  updateTrains(dt);
-  controls.update();
+  updateTrains(dt); updateSignals(); updateBoard(); updateClock();
+  controls.update(); updateSmoke(dt);
   updateSound(dt);
   renderer.render(scene, camera);
 }
