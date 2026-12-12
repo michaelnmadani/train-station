@@ -60,6 +60,10 @@ python tools/build.py
 Q=final STYLE=realistic python tools/build.py
 ```
 
+The realistic `station.glb` is then packed with meshopt compression (`node tools/pack.mjs in.glb out.glb`, needs
+`@gltf-transform/core`, `/extensions`, `/functions` and `meshoptimizer` from npm), which cuts it from about 31 MB to 13 MB.
+The viewer carries the decoder in `vendor/`.
+
 ```bash
 Q=final STYLE=cartoon python tools/build.py
 ```

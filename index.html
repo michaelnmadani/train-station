@@ -110,6 +110,7 @@ import {
 } from './vendor/three.tsl.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('scene');
@@ -177,7 +178,7 @@ controls.target.set(-4, 3.4, 0); camera.position.set(52, 11, 46);
 
 /* ---------------------------------------------------------------- assets */
 const base = `${query.has('draft') ? 'assets-draft' : 'assets'}/${STYLE}/`;
-const texLoader = new THREE.TextureLoader(), gltfLoader = new GLTFLoader();
+const texLoader = new THREE.TextureLoader(), gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const loadTex = (url, srgb = true) => texLoader.loadAsync(url).then((t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t; });
 const meta = await fetch(base + 'meta.json').then((r) => r.json());
 const RAIL = meta.rail, TZ = meta.trackZ;
