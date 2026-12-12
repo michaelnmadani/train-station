@@ -65,8 +65,11 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
       <button type="button" data-mode="pass" aria-pressed="false">Passes through</button>
       <button type="button" data-mode="random" aria-pressed="false">Random</button>
     </div>
+    <label class="row"><span>View</span><select id="view">
+      <option value="overview">Overview</option><option value="platform">On the platform</option><option value="bridge">From the footbridge</option><option value="trackside">Beside the track</option><option value="ride">Ride on the train</option>
+    </select></label>
     <div class="seg" id="style" role="group" aria-label="Look"></div>
-    <div class="seg"><button id="btn-sound" type="button" aria-pressed="true">Sound</button></div>
+    <div class="seg"><button id="btn-sound" type="button" aria-pressed="true">Sound</button><button id="btn-auto" type="button" aria-pressed="false" title="Keep sending trains without being asked">Auto trains</button></div>
     <dl id="facts"></dl>
     <p id="note"></p>
     <p id="backend"></p>
@@ -92,6 +95,11 @@ const stage = $('stage'), canvas = $('scene');
 const query = new URLSearchParams(location.search);
 const V3 = THREE.Vector3;
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const rand = (() => {                                       // ?seed=7 gives the same order of trains every time; without it they are random
+  if (!query.has('seed')) return Math.random;
+  let a = (Number(query.get('seed')) || 1) >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+})();
 const STYLES = {                                            // three looks, each with lighting baked for it in Blender
   realistic: { label: 'Realistic', fog: [0xb9ad9a, 0.0016], sky: 'photo' },
   cartoon: { label: 'Cartoon', fog: [0xcfeaff, 0.0009], sky: 'drawn', poster: 4, outline: 0.05, flat: true },
@@ -616,13 +624,13 @@ async function sendTrain(key = $('train').value) {
   const free = [0, 1].filter((i) => !runs[i]);
   if (!free.length) return;
   if (key === 'random') {                                    // any train except the one that just ran
-    const pool = Object.keys(TRAINS).filter((k) => k !== lastRandom); key = lastRandom = pool[Math.floor(Math.random() * pool.length)];
+    const pool = Object.keys(TRAINS).filter((k) => k !== lastRandom); key = lastRandom = pool[Math.floor(rand() * pool.length)];
     showFacts(key);
   }
-  const want = Number(query.get('track')), track = free.includes(want) && query.has('track') ? want : free[Math.floor(Math.random() * free.length)];
+  const want = Number(query.get('track')), track = free.includes(want) && query.has('track') ? want : free[Math.floor(rand() * free.length)];
   runs[track] = { loading: true };
   await loadTrain(key);
-  const group = buildTrain(key), stops = !TRAINS[key].passOnly && (mode === 'stop' || (mode === 'random' && Math.random() < 0.5));
+  const group = buildTrain(key), stops = !TRAINS[key].passOnly && (mode === 'stop' || (mode === 'random' && rand() < 0.5));
   const dir = track === 1 ? 1 : -1;                         // each track has its own direction of travel
   group.position.z = track === 1 ? TZ : -TZ; group.rotation.y = dir > 0 ? 0 : Math.PI;
   scene.add(group);
@@ -664,6 +672,7 @@ const HORNS = {
   china: { notes: [277.2, 349.2, 415.3], gain: 0.1 },
   suburban: { notes: [415.3, 523.3], gain: 0.085 },
   british: { notes: [440.0, 349.2], gain: 0.12, seq: true },                 // the British two-tone: high, then low
+  toy: { notes: [784.0, 987.8], gain: 0.06, type: 'sine' },                 // the wooden set: a little two-note toot
   whistle: { notes: [698.5, 880.0, 1046.5], gain: 0.07, type: 'triangle', breath: true },   // a steam chime whistle, with the hiss of the steam itself
 };
 const sound = { on: true, ctx: null, voices: null, master: null, verb: null };
@@ -726,7 +735,8 @@ function tone(v, freqs, t0, len, peak, type = 'sawtooth', to = null) {          
 }
 function horn(i, key, pattern) {                            // pattern: lengths of the blasts, in seconds
   if (!sound.ctx || !sound.on) return;
-  const v = sound.voices[i], h = HORNS[TRAINS[key].horn]; let t = sound.ctx.currentTime + 0.05;
+  const v = sound.voices[i], h = HORNS[STYLE === 'wooden' ? 'toy' : TRAINS[key].horn]; let t = sound.ctx.currentTime + 0.05;
+  if (STYLE === 'wooden') pattern = pattern.map((len) => Math.min(len, 0.5));
   for (const len of pattern) {
     if (h.seq) { tone(v, [h.notes[0]], t, len * 0.55, h.gain, h.type); tone(v, [h.notes[1]], t + len * 0.5, len * 0.6, h.gain, h.type); }
     else tone(v, h.notes, t, len, h.gain, h.type);
@@ -775,10 +785,11 @@ function updateSound(dt) {
     nearPt.set(Math.min(r.x + half, Math.max(r.x - half, camera.position.x)), RAIL + 2, z);        // the part of the train closest to the listener
     const d = nearPt.distanceTo(camera.position), loud = 1 / (1 + Math.pow(d / 34, 1.7));
     set(v.bus.gain, loud * 1.5, 0.1); set(v.pan.pan, Math.max(-0.85, Math.min(0.85, nearPt.sub(camera.position).dot(camRight) / 45)), 0.1);
-    const heavy = T.heavy ? 1.5 : 1;
+    const heavy = STYLE === 'wooden' ? 0.45 : T.heavy ? 1.5 : 1;
     set(v.rumble.gain, (0.15 + 0.75 * k) * Math.min(1, sp / 3) * heavy); set(v.roar.gain, 0.85 * k * k * heavy + 0.05 * Math.min(1, sp / 6)); set(v.roarF.frequency, 340 + 480 * k);
     const load = phase === 'depart' ? 1 : phase === 'run' ? 0.6 : phase === 'dwell' ? 0.22 : 0.3;    // how hard the engine is working
-    if (T.engine === 'diesel') {
+    if (STYLE === 'wooden') { set(v.diesel.gain, 0, 0.2); set(v.beat.gain, 0, 0.2); set(v.whine.gain, 0, 0.2); set(v.steam.gain, 0, 0.2); }   // toys have no engines: just wheels on wood
+    else if (T.engine === 'diesel') {
       set(v.diesel.gain, 0.16 + 0.3 * load, 0.4); set(v.beat.gain, 0.05 + 0.08 * load, 0.4); set(v.d1.frequency, 34 + 26 * load, 0.6); set(v.d2.frequency, (34 + 26 * load) * 1.51, 0.6); set(v.beatO.frequency, 7 + 9 * load, 0.6);
       set(v.whine.gain, 0, 0.2); set(v.steam.gain, 0, 0.2);
     } else if (T.engine === 'steam') {
@@ -849,20 +860,60 @@ function resize() {
 }
 window.addEventListener('resize', resize); resize();
 
+/* ---------------------------------------------------------------- views and the automatic timetable */
+const PLAT_Y = meta.platformY;
+const VIEWS = {
+  overview: { pos: [52, 11, 46], look: [-4, 3.4, 0], fov: 38 },
+  platform: { pos: [12, PLAT_Y + 1.65, 8.6], look: [-30, PLAT_Y + 1.2, 2.8], fov: 46 },
+  bridge: { pos: [38.3, PLAT_Y + 8.15, 1.1], look: [-40, 2.6, 0.6], fov: 42 },
+  trackside: { pos: [-118, 1.7, 9.5], look: [-40, 3.0, 2.2], fov: 20 },
+  ride: { fov: 55 },
+};
+let view = 'overview';
+function setView(name) {
+  if (!VIEWS[name]) return;
+  view = name; $('view').value = name; const V = VIEWS[name];
+  camera.fov = V.fov; camera.updateProjectionMatrix(); controls.enabled = name !== 'ride'; controls.minDistance = name === 'overview' ? 9 : 2;
+  if (V.pos) { camera.position.fromArray(V.pos); controls.target.fromArray(V.look); controls.update(); }
+}
+$('view').addEventListener('change', () => setView($('view').value));
+function rideCamera() {                                     // just above the front of whichever train is moving, looking ahead
+  const r = runs[1]?.w ? runs[1] : runs[0]?.w ? runs[0] : null;
+  if (!r) { camera.position.fromArray(VIEWS.overview.pos); camera.lookAt(-4, 3.4, 0); return; }
+  const head = r.x + r.dir * (r.group.userData.length / 2 - 3), z = r.group.position.z;
+  camera.position.set(head, RAIL + 4.5, z + r.dir * 0.8); camera.lookAt(head + r.dir * 70, RAIL + 1.4, z + r.dir * 0.3);
+}
+let auto = false, autoAt = 0, clock = 0;
+function setAuto(on) { auto = on; $('btn-auto').setAttribute('aria-pressed', String(on)); autoAt = clock + 1; }
+$('btn-auto').addEventListener('click', () => setAuto(!auto));
+function updateAuto(dt) {                                   // with Auto on, a new train is sent a little while after a track comes free
+  clock += dt;
+  if (!auto || clock < autoAt || runs.every(Boolean)) return;
+  autoAt = clock + 5 + rand() * 11; sendTrain();
+}
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest('select, button, input')) return;
+  if (e.key === ' ') { e.preventDefault(); sendTrain(); }
+  const k = ['1', '2', '3', '4', '5'].indexOf(e.key); if (k >= 0) setView(Object.keys(VIEWS)[k]);
+});
+
 function tick(dt) {
-  updateTrains(dt); updateSignals(); updateBoard(); updateClock();
-  controls.update(); updateSmoke(dt);
+  updateTrains(dt); updateSignals(); updateBoard(); updateClock(); updateAuto(dt);
+  if (view === 'ride') rideCamera(); else controls.update();
+  updateSmoke(dt);
   updateSound(dt);
   renderer.render(scene, camera);
 }
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; tick(dt); });
 $('loading').hidden = true;
-if (query.get('mode')) mode = query.get('mode');
+if (query.get('mode')) { mode = query.get('mode'); for (const o of $('mode').children) o.setAttribute('aria-pressed', String(o.dataset.mode === mode)); }
+if (VIEWS[query.get('view')]) setView(query.get('view'));
+if (query.has('auto')) setAuto(true);
 if (TRAINS[query.get('train')]) { $('train').value = query.get('train'); showFacts(); }
 await sendTrain();                                          // greet the visitor with a first arrival
 
-window.__scene = { camera, controls, renderer, runs, tick, sendTrain, sound, setSound, manual: () => renderer.setAnimationLoop(null), setMode: (m) => { mode = m; } };
+window.__scene = { camera, controls, renderer, runs, tick, sendTrain, sound, setSound, manual: () => renderer.setAnimationLoop(null), setMode: (m) => { mode = m; }, setView, setAuto };
 </script>
 </body>
 </html>
