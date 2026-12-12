@@ -1,6 +1,6 @@
 {
  "style": "realistic",
- "quality": "draft",
+ "quality": "final",
  "sunDirection": [
   0.6915085102142459,
   0.3255681544571567,
@@ -499,22 +499,22 @@
    "axles": {
     "loco": [
      [
-      -6.0,
+      -6.5,
       0.46,
       "wheel_disc_46"
      ],
      [
-      -3.9,
+      -4.4,
       0.46,
       "wheel_disc_46"
      ],
      [
-      3.9,
+      4.4,
       0.46,
       "wheel_disc_46"
      ],
      [
-      6.0,
+      6.5,
       0.46,
       "wheel_disc_46"
      ]
@@ -543,7 +543,7 @@
     ]
    },
    "noses": {
-    "loco": 2.6,
+    "loco": 2.1,
     "coach": 0.0
    },
    "smoke": []
