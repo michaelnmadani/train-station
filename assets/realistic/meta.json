@@ -449,6 +449,7 @@
     "mid",
     "tail"
    ],
+   "height": 5.3,
    "axles": {
     "head": [
      [
@@ -521,6 +522,7 @@
     "coach",
     "coach"
    ],
+   "height": 5.3,
    "axles": {
     "loco": [
      [
@@ -576,24 +578,35 @@
   "indianpacific": {
    "cars": {
     "loco": "car_ip_loco",
-    "coach": "car_ip_coach"
+    "motorail": "car_ip_motorail",
+    "van": "car_ip_van",
+    "coach": "car_ip_coach",
+    "diner": "car_ip_diner",
+    "lounge": "car_ip_lounge"
    },
    "lengths": {
     "loco": 22.0,
-    "coach": 23.4
+    "motorail": 22.0,
+    "van": 23.4,
+    "coach": 23.4,
+    "diner": 23.4,
+    "lounge": 23.4
    },
    "gap": 0.4,
    "consist": [
     "loco",
     "loco",
+    "motorail",
+    "van",
     "coach",
     "coach",
-    "coach",
-    "coach",
+    "diner",
+    "lounge",
     "coach",
     "coach",
     "coach"
    ],
+   "height": 4.6,
    "axles": {
     "loco": [
      [
@@ -627,7 +640,95 @@
       "wheel_disc_46"
      ]
     ],
+    "motorail": [
+     [
+      -8.75,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -6.65,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      6.65,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.75,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "van": [
+     [
+      -9.45,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -7.35,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      7.35,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      9.45,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
     "coach": [
+     [
+      -9.45,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -7.35,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      7.35,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      9.45,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "diner": [
+     [
+      -9.45,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -7.35,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      7.35,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      9.45,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "lounge": [
      [
       -9.45,
       0.46,
@@ -652,7 +753,11 @@
    },
    "noses": {
     "loco": 1.5,
-    "coach": 0.0
+    "motorail": 0.0,
+    "van": 0.0,
+    "coach": 0.0,
+    "diner": 0.0,
+    "lounge": 0.0
    },
    "smoke": [
     [
@@ -699,6 +804,7 @@
     "c",
     "a"
    ],
+   "height": 4.48,
    "axles": {
     "loco": [
      [
@@ -844,24 +950,35 @@
   "longdistance": {
    "cars": {
     "loco": "car_ld_loco",
-    "coach": "car_ld_coach"
+    "bag": "car_vl_bag",
+    "coach": "car_sl_coach",
+    "sleeper": "car_sl_sleeper",
+    "trans": "car_sl_trans",
+    "diner": "car_sl_diner",
+    "lounge": "car_sl_lounge"
    },
    "lengths": {
     "loco": 21.9,
-    "coach": 25.9
+    "bag": 25.9,
+    "coach": 25.9,
+    "sleeper": 25.9,
+    "trans": 25.9,
+    "diner": 25.9,
+    "lounge": 25.9
    },
    "gap": 0.4,
    "consist": [
     "loco",
     "loco",
-    "coach",
-    "coach",
-    "coach",
-    "coach",
-    "coach",
+    "bag",
+    "trans",
+    "sleeper",
+    "diner",
+    "lounge",
     "coach",
     "coach"
    ],
+   "height": 5.39,
    "axles": {
     "loco": [
      [
@@ -881,6 +998,28 @@
      ],
      [
       6.8,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "bag": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
       0.46,
       "wheel_disc_46"
      ]
@@ -906,17 +1045,347 @@
       0.46,
       "wheel_disc_46"
      ]
+    ],
+    "sleeper": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "trans": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "diner": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "lounge": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
     ]
    },
    "noses": {
     "loco": 2.6,
-    "coach": 0.0
+    "bag": 0.0,
+    "coach": 0.0,
+    "sleeper": 0.0,
+    "trans": 0.0,
+    "diner": 0.0,
+    "lounge": 0.0
    },
    "smoke": [
     [
      0,
      1.9,
      4.4
+    ],
+    [
+     1,
+     1.9,
+     4.4
+    ]
+   ]
+  },
+  "coaststarlight": {
+   "cars": {
+    "loco": "car_p42",
+    "loco2": "car_ld_loco",
+    "bag": "car_vl_bag",
+    "coach": "car_sl_coach",
+    "sleeper": "car_sl_sleeper",
+    "trans": "car_sl_trans",
+    "diner": "car_sl_diner",
+    "lounge": "car_sl_lounge"
+   },
+   "lengths": {
+    "loco": 21.0,
+    "loco2": 21.9,
+    "bag": 25.9,
+    "coach": 25.9,
+    "sleeper": 25.9,
+    "trans": 25.9,
+    "diner": 25.9,
+    "lounge": 25.9
+   },
+   "gap": 0.4,
+   "consist": [
+    "loco",
+    "loco2",
+    "bag",
+    "trans",
+    "sleeper",
+    "sleeper",
+    "diner",
+    "lounge",
+    "coach",
+    "coach",
+    "coach"
+   ],
+   "height": 5.39,
+   "axles": {
+    "loco": [
+     [
+      -8.25,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -6.15,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      4.15,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      6.25,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "loco2": [
+     [
+      -8.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -6.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      4.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      6.8,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "bag": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "coach": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "sleeper": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "trans": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "diner": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ],
+    "lounge": [
+     [
+      -10.7,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      8.6,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      10.7,
+      0.46,
+      "wheel_disc_46"
+     ]
+    ]
+   },
+   "noses": {
+    "loco": 2.7,
+    "loco2": 2.6,
+    "bag": 0.0,
+    "coach": 0.0,
+    "sleeper": 0.0,
+    "trans": 0.0,
+    "diner": 0.0,
+    "lounge": 0.0
+   },
+   "smoke": [
+    [
+     0,
+     -2.6,
+     4.6
     ],
     [
      1,
@@ -945,6 +1414,7 @@
     "mid",
     "tail"
    ],
+   "height": 5.3,
    "axles": {
     "head": [
      [
@@ -1017,6 +1487,7 @@
     "mid",
     "tail"
    ],
+   "height": 5.3,
    "axles": {
     "head": [
      [
@@ -1089,6 +1560,7 @@
     "mid",
     "tail"
    ],
+   "height": 5.3,
    "axles": {
     "head": [
      [
@@ -1161,6 +1633,7 @@
     "mid",
     "tail"
    ],
+   "height": 4.6,
    "axles": {
     "head": [
      [
@@ -1244,6 +1717,7 @@
     "mid",
     "tail"
    ],
+   "height": 5.3,
    "axles": {
     "head": [
      [
@@ -1316,6 +1790,7 @@
     "mid",
     "tail"
    ],
+   "height": 5.3,
    "axles": {
     "head": [
      [
@@ -1372,12 +1847,14 @@
    "cars": {
     "loco": "car_a4_loco",
     "tender": "car_a4_tender",
-    "coach": "car_a4_coach"
+    "coach": "car_a4_coach",
+    "brake": "car_a4_brake"
    },
    "lengths": {
     "loco": 14.6,
     "tender": 7.6,
-    "coach": 18.8
+    "coach": 18.8,
+    "brake": 18.8
    },
    "gap": 0.3,
    "consist": [
@@ -1389,8 +1866,9 @@
     "coach",
     "coach",
     "coach",
-    "coach"
+    "brake"
    ],
+   "height": 4.37,
    "axles": {
     "loco": [
      [
@@ -1467,12 +1945,35 @@
       0.46,
       "wheel_disc_46"
      ]
+    ],
+    "brake": [
+     [
+      -7.15,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      -5.05,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      5.05,
+      0.46,
+      "wheel_disc_46"
+     ],
+     [
+      7.15,
+      0.46,
+      "wheel_disc_46"
+     ]
     ]
    },
    "noses": {
     "loco": 5.2,
     "tender": 0.0,
-    "coach": 0.0
+    "coach": 0.0,
+    "brake": 0.0
    },
    "smoke": [
     [

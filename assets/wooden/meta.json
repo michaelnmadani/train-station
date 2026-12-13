@@ -105,6 +105,7 @@
     "mid",
     "tail"
    ],
+   "height": 3.46,
    "axles": {
     "head": [
      [
@@ -153,6 +154,7 @@
     "coach",
     "coach"
    ],
+   "height": 3.46,
    "axles": {
     "loco": [
      [
@@ -188,19 +190,24 @@
   "indianpacific": {
    "cars": {
     "loco": "car_ip_loco",
+    "motorail": "car_ip_motorail",
+    "van": "car_ip_van",
     "coach": "car_ip_coach"
    },
    "lengths": {
     "loco": 11.0,
+    "motorail": 11.0,
+    "van": 11.7,
     "coach": 11.7
    },
    "gap": 0.6,
    "consist": [
     "loco",
-    "coach",
-    "coach",
+    "motorail",
+    "van",
     "coach"
    ],
+   "height": 3.46,
    "axles": {
     "loco": [
      [
@@ -210,6 +217,30 @@
      ],
      [
       2.97,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "motorail": [
+     [
+      -2.97,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.97,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "van": [
+     [
+      -3.159,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.159,
       0.58,
       "wheel_wood_58"
      ]
@@ -229,6 +260,8 @@
    },
    "noses": {
     "loco": 0.75,
+    "motorail": 0.0,
+    "van": 0.0,
     "coach": 0.0
    },
    "smoke": []
@@ -254,6 +287,7 @@
     "c",
     "a"
    ],
+   "height": 3.55,
    "axles": {
     "loco": [
      [
@@ -315,19 +349,24 @@
   "longdistance": {
    "cars": {
     "loco": "car_ld_loco",
-    "coach": "car_ld_coach"
+    "bag": "car_vl_bag",
+    "sleeper": "car_sl_sleeper",
+    "trans": "car_sl_trans"
    },
    "lengths": {
     "loco": 10.95,
-    "coach": 12.95
+    "bag": 12.95,
+    "sleeper": 12.95,
+    "trans": 12.95
    },
    "gap": 0.6,
    "consist": [
     "loco",
-    "coach",
-    "coach",
-    "coach"
+    "bag",
+    "trans",
+    "sleeper"
    ],
+   "height": 3.46,
    "axles": {
     "loco": [
      [
@@ -341,7 +380,31 @@
       "wheel_wood_58"
      ]
     ],
-    "coach": [
+    "bag": [
+     [
+      -3.497,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.497,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "sleeper": [
+     [
+      -3.497,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.497,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "trans": [
      [
       -3.497,
       0.58,
@@ -356,7 +419,88 @@
    },
    "noses": {
     "loco": 1.3,
-    "coach": 0.0
+    "bag": 0.0,
+    "sleeper": 0.0,
+    "trans": 0.0
+   },
+   "smoke": []
+  },
+  "coaststarlight": {
+   "cars": {
+    "loco": "car_p42",
+    "bag": "car_vl_bag",
+    "sleeper": "car_sl_sleeper",
+    "trans": "car_sl_trans"
+   },
+   "lengths": {
+    "loco": 10.5,
+    "bag": 12.95,
+    "sleeper": 12.95,
+    "trans": 12.95
+   },
+   "gap": 0.6,
+   "consist": [
+    "loco",
+    "bag",
+    "trans",
+    "sleeper"
+   ],
+   "height": 3.46,
+   "axles": {
+    "loco": [
+     [
+      -2.835,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      2.835,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "bag": [
+     [
+      -3.497,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.497,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "sleeper": [
+     [
+      -3.497,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.497,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ],
+    "trans": [
+     [
+      -3.497,
+      0.58,
+      "wheel_wood_58"
+     ],
+     [
+      3.497,
+      0.58,
+      "wheel_wood_58"
+     ]
+    ]
+   },
+   "noses": {
+    "loco": 1.35,
+    "bag": 0.0,
+    "sleeper": 0.0,
+    "trans": 0.0
    },
    "smoke": []
   },
@@ -377,6 +521,7 @@
     "mid",
     "tail"
    ],
+   "height": 3.46,
    "axles": {
     "head": [
      [
@@ -426,6 +571,7 @@
     "mid",
     "tail"
    ],
+   "height": 3.46,
    "axles": {
     "head": [
      [
@@ -475,6 +621,7 @@
     "mid",
     "tail"
    ],
+   "height": 3.46,
    "axles": {
     "head": [
      [
@@ -524,6 +671,7 @@
     "mid",
     "tail"
    ],
+   "height": 3.46,
    "axles": {
     "head": [
      [
@@ -573,6 +721,7 @@
     "mid",
     "tail"
    ],
+   "height": 3.46,
    "axles": {
     "head": [
      [
@@ -622,6 +771,7 @@
     "head",
     "tail"
    ],
+   "height": 3.46,
    "axles": {
     "head": [
      [
@@ -673,6 +823,7 @@
     "coach",
     "coach"
    ],
+   "height": 4.3,
    "axles": {
     "loco": [
      [

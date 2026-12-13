@@ -11,9 +11,15 @@ Live: https://michaelnmadani.github.io/train-station/
 - **Cartoon**: flat bright colours, light in steps, chunky trains under a painted sky.
 - **Wooden**: a toy train set on a play table; every train is a painted block on peg wheels, and trains come out of tunnel blocks.
 
-**Twelve trains**: Amtrak Acela, Amtrak Northeast Regional, Amtrak long-distance (Superliner), Indian Pacific,
-Australian container freight, Sydney Tangara, Shinkansen E5, TGV Duplex, ICE 3, InterCity 125, CR400 Fuxing and
-the LNER A4 Mallard. "Random train" picks a different one each time.
+**Thirteen trains**: Amtrak Acela, Amtrak Northeast Regional, Amtrak long-distance (Superliner), Amtrak Coast
+Starlight, Indian Pacific, Australian container freight, Sydney Tangara, Shinkansen E5, TGV Duplex, ICE 3,
+InterCity 125, CR400 Fuxing and the LNER A4 Mallard. "Random train" picks a different one each time.
+
+The long-distance trains are made up of the right cars: the Amtrak trains carry a Viewliner baggage car, a
+transition sleeper, sleepers, a dining car, a Sightseer Lounge and coaches; the Indian Pacific has its Motorail
+wagon, a luggage and power van, a restaurant car and a lounge; Mallard's train ends with a brake coach. In the
+realistic look the trains have window frames, detailed bogies and underframes, locomotive pilots and handrails,
+paint and glass that mirror the sky, and lettering and car numbers.
 
 **Weather**: day or night, with rain on or off, or **Changing**, which moves by itself between clear, rain, wind and
 snow, by day and by night. Three sets of lighting are baked for every look (sunny, night with moonlight, lamps and
@@ -58,6 +64,12 @@ python tools/build.py
 
 ```bash
 Q=final STYLE=realistic python tools/build.py
+```
+
+To rebuild only the trains (seconds rather than hours; the station, lightmaps and sky are left alone):
+
+```bash
+ONLY=trains Q=final STYLE=realistic python tools/build.py
 ```
 
 The realistic `station.glb` is then packed with meshopt compression (`node tools/pack.mjs in.glb out.glb`, needs
